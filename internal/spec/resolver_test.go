@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-func TestBundleRegistryLoadsGit(t *testing.T) {
-	r, err := NewRegistry()
+func TestWiscRegistryLoadsGit(t *testing.T) {
+	r, err := NewWiscRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	git := r.GetSpec("git")
 	if git == nil {
-		t.Fatal("git spec missing from bundle")
+		t.Fatal("git spec missing from corpus")
 	}
 	if len(git.Subcommands) < 30 {
 		t.Fatalf("git spec too small: %d subcommands", len(git.Subcommands))
@@ -24,7 +24,7 @@ func TestBundleRegistryLoadsGit(t *testing.T) {
 }
 
 func TestResolveGitPartial(t *testing.T) {
-	r, err := NewRegistry()
+	r, err := NewWiscRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestResolveGitPartial(t *testing.T) {
 }
 
 func TestResolveSubcommandOptions(t *testing.T) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	git := r.GetSpec("git")
 	tokens := ParseCommand("git status --")
 	res := ResolveWithRegistry(git, tokens, r, false)
@@ -63,7 +63,7 @@ func TestResolveSubcommandOptions(t *testing.T) {
 }
 
 func TestResolveUnknownOptionSkipped(t *testing.T) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	git := r.GetSpec("git")
 	tokens := ParseCommand("git --bogus status --sh")
 	res := ResolveWithRegistry(git, tokens, r, false)
@@ -73,7 +73,7 @@ func TestResolveUnknownOptionSkipped(t *testing.T) {
 }
 
 func TestResolveUnknownWordStops(t *testing.T) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	git := r.GetSpec("git")
 	tokens := ParseCommand("git chekout ")
 	res := ResolveWithRegistry(git, tokens, r, false)
@@ -86,7 +86,7 @@ func TestResolveUnknownWordStops(t *testing.T) {
 }
 
 func TestRegistryLookupPerf(t *testing.T) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	// cold lookup + parse of one spec must stay in the tens of ms
 	start := nowMs()
 	_ = r.GetSpec("kubectl")

@@ -2,9 +2,9 @@ package spec
 
 import "testing"
 
-func BenchmarkNewRegistry(b *testing.B) {
+func BenchmarkNewWiscRegistry(b *testing.B) {
 	for b.Loop() {
-		r, err := NewRegistry()
+		r, err := NewWiscRegistry()
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -13,16 +13,18 @@ func BenchmarkNewRegistry(b *testing.B) {
 }
 
 func BenchmarkGetSpecCold(b *testing.B) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	b.ResetTimer()
 	for b.Loop() {
+		r.mu.Lock()
 		r.parsed = map[string]*Subcommand{} // simulate cold
+		r.mu.Unlock()
 		_ = r.GetSpec("kubectl")
 	}
 }
 
 func BenchmarkGetSpecWarm(b *testing.B) {
-	r, _ := NewRegistry()
+	r, _ := NewWiscRegistry()
 	_ = r.GetSpec("kubectl")
 	b.ResetTimer()
 	for b.Loop() {

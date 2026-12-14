@@ -11,7 +11,7 @@ import (
 
 func newEngine(t *testing.T) *Engine {
 	t.Helper()
-	r, err := spec.NewRegistry()
+	r, err := spec.NewWiscRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}

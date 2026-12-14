@@ -1,0 +1,387 @@
+// wis — IDE-style shell autocomplete, no Node runtime.
+//
+// A terminal-native reimplementation of the inshellisense behavior over
+// the Fig completion-spec corpus.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/khoa-ld2804/wiseline/internal/config"
+	"github.com/khoa-ld2804/wiseline/internal/history"
+	"github.com/khoa-ld2804/wiseline/internal/session"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/suggest"
+)
+
+const version = "0.1.0-alpha.1"
+
+func usage() string {
+	return strings.TrimSpace(`
+wis — IDE-style shell autocomplete (no Node runtime)
+
+Usage:
+  wis start [--shell bash|zsh|fish] [--ui ghost|popup|hybrid]  wrap a shell session
+  wis init <shell> [--install-rc]                             print / install the rc snippet
+  wis complete '<line>' [--text] [--cwd DIR] [--shell SHELL]  offline completion query
+  wis specs list [--plain]                                   list bundled spec names
+  wis doctor                                                 health checks
+  wis --version | -v                                         print version`)
+}
+
+func main() {
+	args := os.Args[1:]
+	if len(args) == 0 {
+		args = []string{"start"}
+	}
+	switch args[0] {
+	case "-v", "--version":
+		fmt.Println("wis " + version)
+	case "-h", "--help":
+		fmt.Println(usage())
+	case "start":
+		cmdStart(args[1:])
+	case "init":
+		cmdInit(args[1:])
+	case "complete":
+		cmdComplete(args[1:])
+	case "specs":
+		if len(args) > 1 && args[1] == "list" {
+			cmdSpecsList(args[2:])
+		} else {
+			fmt.Fprintln(os.Stderr, "wis: unknown specs subcommand")
+			os.Exit(2)
+		}
+	case "doctor":
+		cmdDoctor()
+	default:
+		fmt.Fprintf(os.Stderr, "wis: unknown command %q\nRun `wis --help` for usage.\n", args[0])
+		os.Exit(2)
+	}
+}
+
+func flagValue(args []string, names ...string) (string, []string) {
+	for i := 0; i < len(args); i++ {
+		for _, n := range names {
+			if args[i] == n && i+1 < len(args) {
+				return args[i+1], append(args[:i:i], args[i+2:]...)
+			}
+			if strings.HasPrefix(args[i], n+"=") {
+				return strings.TrimPrefix(args[i], n+"="), append(args[:i:i], args[i+1:]...)
+			}
+		}
+	}
+	return "", args
+}
+
+func hasFlag(args []string, name string) (bool, []string) {
+	for i, a := range args {
+		if a == name {
+			return true, append(args[:i:i], args[i+1:]...)
+		}
+	}
+	return false, args
+}
+
+func detectShell() history.Shell {
+	switch {
+	case os.Getenv("FISH_VERSION") != "":
+		return history.Fish
+	case os.Getenv("ZSH_VERSION") != "":
+		return history.Zsh
+	case os.Getenv("BASH_VERSION") != "":
+		return history.Bash
+	}
+	if sh := os.Getenv("SHELL"); sh != "" {
+		base := strings.TrimSuffix(filepath.Base(sh), ".exe")
+		switch history.Shell(base) {
+		case history.Bash, history.Zsh, history.Fish:
+			return history.Shell(base)
+		}
+	}
+	return history.Bash
+}
+
+func parseShell(name string) history.Shell {
+	switch strings.ToLower(name) {
+	case "bash":
+		return history.Bash
+	case "zsh":
+		return history.Zsh
+	case "fish":
+		return history.Fish
+	case "":
+		return detectShell()
+	default:
+		return history.Shell(name)
+	}
+}
+
+func cmdStart(args []string) {
+	if config.Active() {
+		fmt.Println("wiseline session [live]")
+		return
+	}
+	ui, rest := flagValue(args, "--ui")
+	shellName, rest := flagValue(rest, "--shell", "-s")
+	cfg := config.Load()
+	if ui != "" {
+		cfg.UI = ui
+	}
+	shell := parseShell(shellName)
+	if v, _ := hasFlag(rest, "-V"); v {
+		fmt.Fprintf(os.Stderr, "wis: ui=%s shell=%s\n", cfg.UI, shell)
+	}
+	os.Exit(session.Run(cfg, shell))
+}
+
+func cmdInit(args []string) {
+	installRC, rest := hasFlag(args, "--install-rc")
+	shellName, rest := flagValue(rest, "--shell", "-s")
+	shell := parseShell(shellName)
+	if len(rest) > 0 && rest[0] != "--" {
+		shell = parseShell(rest[0])
+	}
+	snippet := initSnippet(shell)
+	if !installRC {
+		fmt.Print(snippet)
+		return
+	}
+	rc := rcPath(shell)
+	if rc == "" {
+		fmt.Fprintf(os.Stderr, "wis: cannot resolve the rc path for %s\n", shell)
+		os.Exit(1)
+	}
+	if _, err := os.Stat(rc); err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %s does not exist yet — create it first\n", rc)
+		os.Exit(1)
+	}
+	data, err := os.ReadFile(rc)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		os.Exit(1)
+	}
+	if strings.Contains(string(data), strings.TrimSpace(snippet)) {
+		fmt.Printf("wis: already installed in %s\n", rc)
+		return
+	}
+	f, err := os.OpenFile(rc, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		os.Exit(1)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(snippet); err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("wis: installed into %s — open a new terminal or `exec %s` to try it\n", rc, shell)
+}
+
+func initSnippet(shell history.Shell) string {
+	// Self-contained rc snippet: exec-wraps interactive sessions only.
+	switch shell {
+	case history.Bash:
+		return "\n\n# >>> wiseline init >>>\n" +
+			"if [[ $- == *i* ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
+			"   && command -v wis >/dev/null 2>&1; then\n" +
+			"    exec wis start --shell bash\n" +
+			"fi\n# <<< wiseline init <<<\n"
+	case history.Zsh:
+		return "\n\n# >>> wiseline init >>>\n" +
+			"if [[ -o interactive ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
+			"   && (( $+commands[wis] )); then\n" +
+			"    exec wis start --shell zsh\n" +
+			"fi\n# <<< wiseline init <<<\n"
+	case history.Fish:
+		return "\n\n# >>> wiseline init >>>\n" +
+			"if status is-interactive; and test -z \"$WISTERM\"; and type -q wis\n" +
+			"    exec wis start --shell fish\n" +
+			"end\n# <<< wiseline init <<<\n"
+	default:
+		return ""
+	}
+}
+
+func rcPath(shell history.Shell) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	switch shell {
+	case history.Bash:
+		return filepath.Join(home, ".bashrc")
+	case history.Zsh:
+		return filepath.Join(home, ".zshrc")
+	case history.Fish:
+		return filepath.Join(home, ".config", "fish", "config.fish")
+	default:
+		return ""
+	}
+}
+
+// completeJSON is the `wis complete` output schema (upstream-compatible).
+type completeJSON struct {
+	Suggestions         []suggestionJSON `json:"suggestions"`
+	ActiveToken         *activeTokenJSON `json:"activeToken"`
+	ArgumentDescription *string          `json:"argumentDescription,omitempty"`
+}
+
+type suggestionJSON struct {
+	Name        string   `json:"name"`
+	Description *string  `json:"description"`
+	Icon        string   `json:"icon"`
+	AllNames    []string `json:"allNames"`
+	Priority    int      `json:"priority"`
+	Type        string   `json:"type"`
+}
+
+type activeTokenJSON struct {
+	Token       string `json:"token"`
+	TokenLength int    `json:"tokenLength"`
+	Complete    bool   `json:"complete"`
+	IsOption    bool   `json:"isOption"`
+}
+
+func cmdComplete(args []string) {
+	textOnly, rest := hasFlag(args, "--text")
+	cwd, rest := flagValue(rest, "--cwd")
+	shellName, rest := flagValue(rest, "--shell", "-s")
+	// everything after the first non-flag arg is the line
+	line := ""
+	for i, a := range rest {
+		if !strings.HasPrefix(a, "--") {
+			line = strings.Join(rest[i:], " ")
+			break
+		}
+	}
+	if line == "" {
+		fmt.Fprintln(os.Stderr, "wis: complete needs a command line, e.g. wis complete 'git ch'")
+		os.Exit(2)
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	reg, err := spec.NewWiscRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		os.Exit(1)
+	}
+	engine := &suggest.Engine{
+		Registry: reg,
+		History:  history.NewStore(parseShell(shellName), ""),
+		Offline:  true,
+		Shell:    parseShell(shellName),
+	}
+	c := engine.Completion(context.Background(), line, cwd)
+	if textOnly {
+		if tail, ok := engine.GhostTail(line, cwd); ok {
+			fmt.Println(tail)
+		}
+		return
+	}
+	out := completeJSON{Suggestions: []suggestionJSON{}, ArgumentDescription: c.ArgumentDescription}
+	for _, s := range c.Suggestions {
+		desc := s.Description
+		allNames := s.AllNames
+		if len(allNames) == 0 {
+			allNames = []string{s.Name}
+		}
+		icon := ""
+		if s.Icon != nil {
+			icon = *s.Icon
+		}
+		prio := 50
+		if s.Priority != nil {
+			prio = int(*s.Priority)
+		}
+		out.Suggestions = append(out.Suggestions, suggestionJSON{
+			Name:        s.Name,
+			Description: desc,
+			Icon:        icon,
+			AllNames:    allNames,
+			Priority:    prio,
+			Type:        string(s.Type),
+		})
+	}
+	if c.ActiveToken != nil {
+		out.ActiveToken = &activeTokenJSON{
+			Token:       c.ActiveToken.Token,
+			TokenLength: c.ActiveToken.TokenLength,
+			Complete:    c.ActiveToken.Complete,
+			IsOption:    c.ActiveToken.IsOption,
+		}
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(out)
+}
+
+func cmdSpecsList(args []string) {
+	plain, rest := hasFlag(args, "--plain")
+	_, rest = flagValue(rest, "--shell", "-s")
+	reg, err := spec.NewWiscRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		os.Exit(1)
+	}
+	if plain {
+		for _, n := range reg.Names() {
+			if !strings.Contains(n, "/") {
+				fmt.Println(n)
+			}
+		}
+		return
+	}
+	names := reg.Names()
+	out, _ := json.Marshal(names)
+	fmt.Println(string(out))
+}
+
+func cmdDoctor() {
+	fmt.Println("wiseline " + version)
+	fmt.Printf("session    %s\n", map[bool]string{true: "live", false: "not in a wrapped session"}[config.Active()])
+	if p, err := config.Path(); err == nil {
+		if _, err := os.Stat(p); err == nil {
+			fmt.Printf("config     %s (present)\n", p)
+		} else {
+			fmt.Printf("config     %s (absent — defaults)\n", p)
+		}
+	}
+	reg, err := spec.NewWiscRegistry()
+	if err != nil {
+		fmt.Printf("specs      FAILED: %v\n", err)
+	} else {
+		total := len(reg.Names())
+		fmt.Printf("specs      %d bundled, git=%v\n", total, reg.Has("git"))
+	}
+	shell := detectShell()
+	fmt.Printf("shell      %s\n", shell)
+	if hf := historyCandidates(shell); hf != "" {
+		fmt.Printf("history    %s\n", hf)
+	}
+	fmt.Println("runtime    pure Go — no Node.js")
+}
+
+func historyCandidates(shell history.Shell) string {
+	if hf := os.Getenv("HISTFILE"); hf != "" {
+		return hf
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	switch shell {
+	case history.Zsh:
+		return filepath.Join(home, ".zsh_history")
+	case history.Fish:
+		return filepath.Join(home, ".local", "share", "fish", "fish_history")
+	default:
+		return filepath.Join(home, ".bash_history")
+	}
+}

@@ -105,9 +105,9 @@ func Run(cfg *config.Config, shell history.Shell) int {
 }
 
 func buildEngine(shell history.Shell) *suggest.Engine {
-	reg, err := spec.NewRegistry()
+	reg, err := spec.NewWiscRegistry()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "wis: spec bundle failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "wis: spec corpus failed: %v\n", err)
 	}
 	usage := history.NewStore(shell, usageLogPath())
 	// Warm the two most common specs so the first keystroke is free.

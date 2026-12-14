@@ -25,7 +25,7 @@ type Completion struct {
 
 // Engine holds the context suggestions are computed against.
 type Engine struct {
-	Registry *spec.Registry
+	Registry spec.SpecSource
 	History  *history.Store
 	// Aliases maps alias name -> expansion (first word of the value).
 	Aliases map[string]string
