@@ -6,15 +6,39 @@ medians of 15 fork+exec runs (`perf_counter`), peak RSS via
 
 ## The corpus story in one table
 
-`complete 'git ch' --text` — same corpus, same query, three designs:
+`complete 'git ch' --text` — same corpus, same query, same machine,
+cold-process medians of 21 interleaved runs, peak RSS via
+`/usr/bin/time -v`:
 
 | Design | median | peak RSS | binary |
 |---|---|---|---|
 | Go: ISHBNDL1 zstd frames + JSON parse | 23.9 ms | 24.5 MB | 7.6 MB |
 | Zig: same zstd-frame design (ReleaseFast) | 22.2 ms | 24.3 MB | 8.9 MB |
-| **Zig: WISC — per-spec flate blobs + binary records** | **10.2 ms** | **3.8 MB** | 8.6 MB |
+| **Go: WISC (stdlib zlib, static, stripped)** | 5.7 ms | 6.3 MB | 11.6 MB |
+| **Zig: WISC — per-spec flate blobs + binary records** | **3.6 ms** | **3.9 MB** | 10.3 MB |
 
-`--version` startup: 2.0 MB (WISC) vs 4.0 MB (Go).
+Startup alone (`--version`): Zig 0.11 ms vs Go 0.85 ms.
+
+## Go vs Zig, decomposed — it was an algorithm, not the language
+
+The first WISC cut showed Go *beating* Zig 3.3 vs 11.0 ms, which
+smelled wrong. Decomposition:
+
+- startup only: Zig 0.11 ms, Go 0.85 ms — Zig wins
+- tiny spec vs git's 37 KB blob: both grow by the same ~2.4 ms —
+  flate + record decode cost is identical
+- registry init in isolation: Go 0.55 ms, Zig **7.61 ms**
+
+The gap was one bug in the Zig loader: alias-to-primary grouping
+scanned the whole entries map per entry (1470×2206 + 736×2206 hash-map
+iterator steps, ~4.8M) — the very O(n²) grouping flagged below.
+Replaced with the Go port's single-pass blob-key map: init 0.54 ms,
+full query 3.6 ms. **Same task, same algorithm, same cost in both
+languages; the 3.3 vs 11.0 "language gap" never existed.**
+
+Lesson worth keeping: when a cross-language benchmark disagrees with
+expectations, decompose before concluding anything about the language
+— measure startup alone, per-spec work alone, and init alone.
 
 ## Why the frame design was 6.4× worse — and it was not the language
 
@@ -51,8 +75,8 @@ reader).
 ## Remaining levers
 
 - decode directly into the spec's blob pages (zero-copy views) — the
-  decoder already allocates from an arena; views would cut the 3.8 MB
+  decoder already allocates from an arena; views would cut the 3.9 MB
   further
 - strip the release binary (`-fstrip`) for size
-- the O(n²) index grouping at startup is fine at n=1470 (~4k iterations)
-  but should become a single pass if the corpus grows
+- ~~O(n²) index grouping at startup~~ — fixed (single-pass blob-key
+  map, see the decomposition above); init is 0.54 ms for 2206 entries
