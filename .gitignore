@@ -14,3 +14,4 @@ cmd/wis/wis
 # debug captures
 *.dump
 wis-dump*
+dist/
