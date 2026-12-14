@@ -1,5 +1,0 @@
-40802dff1bdd63cc044a8ece3a7de620d52c68d5b48620511c35e6317c774b20  wis-zig_0.1.0-alpha.2_darwin-amd64
-e21d81eb56f6df67a9d0151eeec61daea2e854eb5d2865c3b18ecd055ceee96c  wis-zig_0.1.0-alpha.2_darwin-arm64
-aa377215dca37574f2720d8461218210c534e5e6a04c8d3bf3f9df7a9a5e0a40  wis-zig_0.1.0-alpha.2_linux-amd64
-6c60aa3312beb431196d96cfca5fdd958d57e590c4bb19fa3b023134e80c1769  wis-zig_0.1.0-alpha.2_windows-amd64.exe
-1b1fb483b0b0ae324ab0460a81bcead24ade32d7f13dd6278b17f90bd5e58218  wis-zig_0.1.0-alpha.2_windows-amd64.pdb
