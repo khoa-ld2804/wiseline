@@ -1,0 +1,4 @@
+# Shell integration scripts are embedded into the binary (go:embed):
+# keep them LF on every checkout, or a Windows build ships CRLF scripts
+# that bash cannot parse.
+internal/session/scripts/* text eol=lf
