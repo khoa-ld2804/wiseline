@@ -8,13 +8,13 @@ const suggest = @import("suggest.zig");
 const config_mod = @import("config.zig");
 const platform = @import("platform/platform.zig");
 
-const version = "0.1.0-alpha.3";
+const version = "0.1.0-alpha.4";
 
 const usage =
     \\wis-zig — IDE-style shell autocomplete (Zig port)
     \\
     \\Usage:
-    \\  wis-zig start [--shell bash|zsh|fish|pwsh] [--ui ghost|popup|hybrid]  wrap a shell session
+    \\  wis-zig start [--shell bash|zsh|fish|pwsh|cmd] [--ui ghost|popup|hybrid]  wrap a shell session
     \\  wis-zig complete '<line>' [--text]      offline completion query
     \\  wis-zig specs list [--plain]            list bundled spec names
     \\  wis-zig --version | -v                  print version
@@ -108,6 +108,7 @@ fn parseShell(name: ?[]const u8) platform.ShellKind {
     if (std.ascii.eqlIgnoreCase(n, "zsh")) return .zsh;
     if (std.ascii.eqlIgnoreCase(n, "fish")) return .fish;
     if (std.ascii.eqlIgnoreCase(n, "pwsh") or std.ascii.eqlIgnoreCase(n, "powershell")) return .pwsh;
+    if (std.ascii.eqlIgnoreCase(n, "cmd") or std.ascii.eqlIgnoreCase(n, "cmd.exe")) return .cmd;
     // Go passes unknown names through as history.Shell(name); the Zig
     // ShellKind enum cannot carry arbitrary names — default to bash.
     return .bash;
@@ -149,12 +150,8 @@ fn cmdStart(alloc: std.mem.Allocator, args: []const []const u8) u8 {
         const msg = std.fmt.bufPrint(&buf, "wis-zig: ui={s} shell={s}\n", .{ cfg.ui, shellNameOf(shell) }) catch "";
         eprint(msg);
     }
-    if (builtin.os.tag == .windows) {
-        // session.zig's poll loop is POSIX-only for now (windows.zig itself
-        // is ConPTY-ready; the loop needs a WaitForSingleObject port).
-        eprint("wis-zig: start is POSIX-only in this build\n");
-        return 1;
-    }
+    // ConPTY session loop on Windows (session.zig runWindows): pwsh, cmd
+    // and Git Bash wrap like the Go reference does.
     const session = @import("session.zig");
     return session.run(alloc, &cfg, shell);
 }

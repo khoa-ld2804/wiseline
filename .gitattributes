@@ -1,0 +1,7 @@
+# Shell integration scripts are unpacked and sourced by the real shell:
+# keep them LF on every checkout, or a Windows build (autocrlf=true) ships
+# CRLF scripts that bash cannot parse.
+src/scripts/* text eol=lf
+
+# The embedded corpora are exact binary blobs.
+*.bin binary

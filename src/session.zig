@@ -31,6 +31,11 @@ const filter = @import("spec/filter.zig");
 const wisc_registry = @import("spec/wisc_registry.zig");
 const suggest_mod = @import("suggest.zig");
 
+/// The ConPTY backend's parent-side helpers (reader-thread stdin, console
+/// writes, PEB environment, append-file debug log, tick clocks). Dead
+/// import on posix, exactly like platform.zig's backend dispatch.
+const win_impl = if (builtin.os.tag == .windows) @import("platform/windows.zig") else {};
+
 // Parallel-worker-owned modules (code against the agreed contract).
 const term = @import("term/tracker.zig");
 const ansi = @import("term/ansi.zig");
@@ -69,6 +74,13 @@ const EngineBox = struct {
     engine: *suggest_mod.Engine,
 };
 
+/// One queued byte chunk from a Windows reader thread (posix: poll reads
+/// into stack buffers directly). 4 KiB covers both the pty and key paths.
+const WinChunk = struct {
+    data: [4096]u8 = undefined,
+    len: usize = 0,
+};
+
 // ================= entry point =================
 
 /// Entry point (Go: session.Run(cfg, shell) in cmd/wis/main.go cmdStart).
@@ -80,10 +92,10 @@ pub fn run(alloc: Allocator, cfg: *const config_mod.Config, shell: platform.Shel
     // touch the caller's single-threaded arena.
     _ = alloc;
     // Go: xterm.GetState(os.Stdin.Fd()) — also the interactivity check.
-    _ = posix.tcgetattr(posix.STDIN_FILENO) catch {
+    if (!platform.isInteractive()) {
         fdWriteAll(2, "wis-zig: start from an interactive terminal\n");
         return 1;
-    };
+    }
     var size = platform.Terminal.getSize() catch platform.Size{ .rows = 24, .cols = 80 };
     if (size.cols == 0 or size.rows == 0) size = .{ .rows = 24, .cols = 80 };
 
@@ -163,6 +175,15 @@ pub const Session = struct {
     // completion worker thread (joined at exit)
     completion_thread: ?std.Thread = null,
 
+    // Windows loop plumbing (posix ignores these; its poll loop needs no
+    // threads). Reader threads block in ReadFile and hand chunks over
+    // through the queues; the waiter publishes the exit code.
+    win_mu: Spin = .{},
+    win_pty_chunks: std.ArrayListUnmanaged(WinChunk) = .empty,
+    win_key_chunks: std.ArrayListUnmanaged(WinChunk) = .empty,
+    /// Windows debug log handle (FILE_APPEND_DATA); null until opened.
+    debug_handle: if (builtin.os.tag == .windows) ?std.os.windows.HANDLE else void = if (builtin.os.tag == .windows) null else {},
+
     // ---- entry point ----
 
     /// Run executes one wrapped session; it returns the child's exit code.
@@ -201,8 +222,18 @@ pub const Session = struct {
         // clear stale output so cursor-relative draws stay honest
         s.writeNow("\x1b[2J\x1b[3J\x1b[H");
 
-        // resize passthrough (SIGWINCH on POSIX, console poll on Windows)
-        if (builtin.os.tag != .windows) platform.Terminal.installWinchHandler(onWinch);
+        if (builtin.os.tag == .windows) {
+            return s.runWindows();
+        }
+        return s.runPosix();
+    }
+
+    /// POSIX loop: poll over [stdin, pty-master] with an 8 ms timeout; the
+    /// child exit comes from waitpid(WNOHANG) each iteration, resizes from
+    /// SIGWINCH. Byte-for-byte the loop this port was verified with.
+    fn runPosix(s: *Session) u8 {
+        // resize passthrough (SIGWINCH; windows polls the console size)
+        platform.Terminal.installWinchHandler(onWinch);
 
         const child_pid = if (s.child) |*ch| ch.pid else 0;
 
@@ -293,6 +324,110 @@ pub const Session = struct {
                 return @intCast(s.exit_code & 0xff);
             }
         }
+    }
+
+    /// Windows loop (WINDOWS-PLAN.md IO map): console stdin and ConPTY
+    /// output cannot be polled like fds, so reader threads block in
+    /// ReadFile and hand chunks through queues; the waiter publishes the
+    /// exit code; the console size is polled (no SIGWINCH). The tick stays
+    /// 8 ms — the same cadence as runPosix's poll timeout, so suggestion
+    /// timing matches.
+    fn runWindows(s: *Session) u8 {
+        _ = std.Thread.spawn(.{}, windowsPtyReader, .{s}) catch null;
+        _ = std.Thread.spawn(.{}, windowsKeyReader, .{s}) catch null;
+        _ = std.Thread.spawn(.{}, windowsWaiter, .{s}) catch null;
+
+        var last_size = platform.Size{ .rows = 0, .cols = 0 };
+        var last_poll_ms: i64 = monoMs() - 1000; // poll immediately once
+
+        while (true) {
+            var tick = std.heap.ArenaAllocator.init(s.alloc);
+            defer tick.deinit();
+            const ta = tick.allocator();
+
+            win_impl.sleepTick();
+
+            // console size poll (Go: the resizeSignal goroutine's poller)
+            const now = monoMs();
+            if (now -% last_poll_ms >= 250) {
+                last_poll_ms = now;
+                if (platform.Terminal.getSize()) |ws| {
+                    if (last_size.cols != 0 and (ws.cols != last_size.cols or ws.rows != last_size.rows)) {
+                        if (s.child) |*ch| ch.resize(ws) catch {};
+                        s.tracker.resize(ws.rows, ws.cols) catch {};
+                        s.renderer.clear(s.alloc, &s.out) catch {};
+                        s.writeBuf();
+                    }
+                    last_size = ws;
+                } else |_| {}
+            }
+
+            // pty queue -> tracker/renderer (Go: the ptys reader goroutine)
+            while (s.popWinChunk(&s.win_pty_chunks)) |chunk| {
+                if (chunk.len > 0) s.handlePTY(chunk.data[0..chunk.len]);
+            }
+
+            // key queue -> interceptor (Go: the keys reader goroutine)
+            while (s.popWinChunk(&s.win_key_chunks)) |chunk| {
+                if (chunk.len > 0) s.handleKeys(ta, chunk.data[0..chunk.len]);
+            }
+
+            // Engine published from the background builder; from here on
+            // completion is available.
+            s.publishEngineIfReady();
+
+            // completion result mailbox (Go: case res := <-resCh)
+            s.takeResponse();
+
+            // child exit: drain the exited pty briefly (Go: exitCh case).
+            // exit_code is stored BEFORE exited, under the same lock.
+            {
+                s.win_mu.lock();
+                const exited = s.exited;
+                s.win_mu.unlock();
+                if (exited) s.drainWindows();
+            }
+
+            // suggestion work first so its UI bytes flush in the same write.
+            s.maybeRequest();
+            s.writeBuf();
+
+            {
+                s.win_mu.lock();
+                const code = s.exit_code;
+                s.win_mu.unlock();
+                if (code >= 0) {
+                    s.writeNow("\x1bc");
+                    if (s.engine_thread) |t| t.join();
+                    if (s.completion_thread) |t| t.join();
+                    return @intCast(code & 0xff);
+                }
+            }
+        }
+    }
+
+    /// drainWindows flushes the pty queue for up to 300 ms so exit-screen
+    /// text (motd, last prints) reaches the user (Go: Session.drain).
+    fn drainWindows(s: *Session) void {
+        const deadline = monoMs() + 300;
+        while (monoMs() < deadline) {
+            var got_any = false;
+            while (s.popWinChunk(&s.win_pty_chunks)) |chunk| {
+                got_any = true;
+                if (chunk.len > 0) s.handlePTY(chunk.data[0..chunk.len]);
+            }
+            s.writeBuf();
+            if (!got_any) win_impl.sleepTick();
+        }
+    }
+
+    /// Pops the front chunk (caller-owned copy); null when the queue is
+    /// empty. The lock is a nanosecond critical section (orderedRemove).
+    fn popWinChunk(s: *Session, q: *std.ArrayListUnmanaged(WinChunk)) ?WinChunk {
+        s.win_mu.lock();
+        defer s.win_mu.unlock();
+        if (q.items.len == 0) return null;
+        return q.orderedRemove(0);
     }
 
     // ---- pty / child plumbing ----
@@ -936,28 +1071,34 @@ pub const Session = struct {
     // ---- debug ----
 
     /// debug logs to $WIS_DEBUG when set — the live-session triage tool.
-    /// KEY: the fd is opened once; each line is a single write(2). Opening the
-    /// file per line perturbs loop timing enough to mask races.
+    /// KEY: the handle is opened once; each line is a single write.
+    /// Opening the file per line perturbs loop timing enough to mask
+    /// races.
     fn debug(s: *Session, comptime fmt: []const u8, args: anytype) void {
         const path = envVal("WIS_DEBUG") orelse return;
         if (path.len == 0) return;
+        if (builtin.os.tag == .windows) {
+            if (s.debug_handle == null) {
+                s.debug_handle = win_impl.openAppend(s.alloc, path) catch null;
+            }
+            const h = s.debug_handle orelse return;
+            var line_buf: [1024]u8 = undefined;
+            var off = debugLinePrefix(&line_buf);
+            const body = std.fmt.bufPrint(line_buf[off..], fmt, args) catch return;
+            off += body.len;
+            if (off < line_buf.len) {
+                line_buf[off] = '\n';
+                off += 1;
+            }
+            win_impl.writeAppend(h, line_buf[0..off]);
+            return;
+        }
         if (s.debug_fd == -2) {
             s.debug_fd = openAppend(path) catch -1;
         }
         if (s.debug_fd < 0) return;
         var line_buf: [1024]u8 = undefined;
-        const ts = clockRealtimeMs();
-        const secs_total: u64 = @intCast(@max(@divFloor(ts, 1000), 0));
-        const ms: u64 = @intCast(@mod(ts, 1000));
-        const day_secs: u64 = secs_total % 86400; // UTC, not local (triage sugar)
-        var off: usize = 0;
-        const head = std.fmt.bufPrint(&line_buf, "[{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}] ", .{
-            day_secs / 3600,
-            (day_secs % 3600) / 60,
-            day_secs % 60,
-            ms,
-        }) catch return;
-        off += head.len;
+        var off = debugLinePrefix(&line_buf);
         const body = std.fmt.bufPrint(line_buf[off..], fmt, args) catch return;
         off += body.len;
         if (off < line_buf.len) {
@@ -966,7 +1107,72 @@ pub const Session = struct {
         }
         _ = c.write(s.debug_fd, line_buf[0..off].ptr, off);
     }
+
+    /// The `[HH:MM:SS.mmm] ` log prefix (UTC, not local — triage sugar).
+    fn debugLinePrefix(line_buf: []u8) usize {
+        const ts = clockRealtimeMs();
+        const secs_total: u64 = @intCast(@max(@divFloor(ts, 1000), 0));
+        const ms: u64 = @intCast(@mod(ts, 1000));
+        const day_secs: u64 = secs_total % 86400;
+        const head = std.fmt.bufPrint(line_buf, "[{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}] ", .{
+            day_secs / 3600,
+            (day_secs % 3600) / 60,
+            day_secs % 60,
+            ms,
+        }) catch return 0;
+        return head.len;
+    }
 };
+
+// ================= windows reader threads =================
+
+/// ConPTY output reader (Go: the ptys reader goroutine). Blocks in
+/// ReadFile; ends when conhost closes the pipe after the shell exits.
+fn windowsPtyReader(s: *Session) void {
+    if (s.child == null) return;
+    const ch = &s.child.?;
+    while (true) {
+        var chunk = WinChunk{};
+        const n = ch.read(&chunk.data) catch return; // ReadFailed: pipe closed
+        if (n == 0) return;
+        chunk.len = n;
+        pushWinChunk(s, &s.win_pty_chunks, chunk);
+    }
+}
+
+/// Console stdin reader (Go: the keys reader goroutine). Blocks in
+/// ReadFile on the input handle; ends when the console is gone.
+fn windowsKeyReader(s: *Session) void {
+    while (true) {
+        var chunk = WinChunk{};
+        const n = win_impl.readStdin(&chunk.data) catch return;
+        if (n == 0) return;
+        chunk.len = n;
+        pushWinChunk(s, &s.win_key_chunks, chunk);
+    }
+}
+
+/// Child-exit waiter (Go: the exitCode goroutine). KEY: exit_code is
+/// stored BEFORE exited, both under win_mu, so the loop's exit check can
+/// never observe the exit with a stale code.
+fn windowsWaiter(s: *Session) void {
+    if (s.child == null) return;
+    const ch = &s.child.?;
+    const code = ch.wait() catch return; // WaitFailed: loop stays up
+    s.win_mu.lock();
+    s.exit_code = @as(i32, code);
+    s.exited = true;
+    s.win_mu.unlock();
+}
+
+/// Queue push from a reader thread. OOM drops the chunk (c_allocator —
+/// near-fatal anyway); the queue is otherwise unbounded and drained at
+/// the loop's 8 ms cadence.
+fn pushWinChunk(s: *Session, q: *std.ArrayListUnmanaged(WinChunk), chunk: WinChunk) void {
+    s.win_mu.lock();
+    defer s.win_mu.unlock();
+    q.append(s.alloc, chunk) catch {};
+}
 
 // ================= engine builder thread =================
 
@@ -1043,8 +1249,21 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
                         break;
                     }
                 }
+                if (bin == null) {
+                    if (win_impl.findGitBash(s.alloc) catch null) |gb| bin = gb;
+                }
             },
             .pwsh, .powershell => bin = lookPath(s.alloc, "powershell"),
+            .cmd => {
+                // ComSpec is the canonical cmd.exe location; a stripped
+                // PATH is the fallback.
+                if (envVal("ComSpec")) |cs| {
+                    if (cs.len > 0 and fileExists(cs)) {
+                        bin = s.alloc.dupe(u8, cs) catch null;
+                    }
+                }
+                if (bin == null) bin = lookPath(s.alloc, "cmd");
+            },
             else => {},
         }
     }
@@ -1070,6 +1289,9 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
             try argv.append(s.alloc, "-Command");
             try argv.append(s.alloc, try std.fmt.allocPrint(s.alloc, ". '{s}/shellIntegration.ps1'", .{scripts}));
         },
+        // cmd takes no session flags (`cmd --interactive` is not a thing);
+        // the prompt markers ride in through PROMPT below.
+        .cmd => {},
         else => {
             try argv.append(s.alloc, "--interactive");
         },
@@ -1077,9 +1299,13 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
 
     // env: parent environ + markers (Go: append(os.Environ(), ...))
     var env: std.ArrayListUnmanaged([]const u8) = .empty;
-    var i: usize = 0;
-    while (c.environ[i]) |entry| : (i += 1) {
-        try env.append(s.alloc, std.mem.span(entry));
+    if (builtin.os.tag == .windows) {
+        try win_impl.environAlloc(s.alloc, &env);
+    } else {
+        var i: usize = 0;
+        while (c.environ[i]) |entry| : (i += 1) {
+            try env.append(s.alloc, std.mem.span(entry));
+        }
     }
     try env.appendSlice(s.alloc, &.{
         "WISTERM=1",
@@ -1087,6 +1313,24 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
         "WIS_BASH_INIT_FILE=1",
         "TERM=xterm-256color",
     });
+    // cmd.exe cannot source an init script, so the OSC-6973 markers ride
+    // in through PROMPT (windows.zig cmd_prompt_env_entry). A user-set
+    // PROMPT is WRAPPED, not replaced: their prompt renders between the
+    // markers. KEY: strip the inherited PROMPT first — a duplicate key in
+    // a CreateProcess block is ambiguous.
+    if (s.shell == .cmd) {
+        const user = envVal("PROMPT") orelse "";
+        var k: usize = 0;
+        while (k < env.items.len) {
+            if (env.items[k].len >= 7 and std.ascii.eqlIgnoreCase(env.items[k][0..7], "PROMPT=")) {
+                _ = env.orderedRemove(k);
+            } else {
+                k += 1;
+            }
+        }
+        const value = cmdPromptValue(s.alloc, user) catch return error.OutOfMemory;
+        try env.append(s.alloc, value);
+    }
     if (s.shell == .zsh) {
         const home = envVal("HOME") orelse "";
         var user_zdot = envVal("ZDOTDIR") orelse "";
@@ -1110,23 +1354,54 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
     s.child = try platform.Child.spawn(s.alloc, s.shell, argv.items, env.items, .{ .rows = rows, .cols = cols });
 }
 
+/// The PROMPT value carrying the OSC-6973 markers for a cmd session:
+/// PS, CWDRAW;$P (raw cwd payload — cmd's $P prints the cwd itself),
+/// the user's prompt (default `$P$G ` — windows.zig's tested default),
+/// PE. `user` empty = default composition, byte-identical.
+fn cmdPromptValue(alloc: Allocator, user: []const u8) Allocator.Error![]const u8 {
+    const inner = if (user.len > 0) user else "$P$G ";
+    return std.fmt.allocPrint(alloc, "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\{s}$E]6973;PE$E\\", .{inner});
+}
+
 // ---- scripts unpacking (Go: embed + scriptsDir) ----
 
 /// scriptsDir unpacks the embedded integration scripts to the cache dir.
 fn scriptsDir(alloc: Allocator) []const u8 {
     var root: []const u8 = "/tmp/wiseline";
-    if (envVal("XDG_CACHE_HOME")) |x| {
+    if (builtin.os.tag == .windows) {
+        // Go scriptsDir: os.UserCacheDir() = %LOCALAPPDATA% on Windows.
+        // Forward slashes throughout: the same string feeds the bash
+        // --init-file / pwsh -Command argv (Go: filepath.ToSlash), and
+        // Win32 path APIs accept them for the writes.
+        var base: []const u8 = "";
+        if (win_impl.getEnvAlloc(alloc, "LOCALAPPDATA") catch null) |lad| {
+            base = lad;
+        } else {
+            base = win_impl.tempDirAlloc(alloc) catch "";
+        }
+        if (base.len == 0) return "";
+        root = std.fmt.allocPrint(alloc, "{s}/wiseline", .{base}) catch return "";
+        replaceCharInPlace(@constCast(root), '\\', '/');
+    } else if (envVal("XDG_CACHE_HOME")) |x| {
         if (x.len > 0) {
             root = std.fmt.allocPrint(alloc, "{s}/wiseline", .{x}) catch return "/tmp";
         }
     } else if (envVal("HOME")) |home| {
         root = std.fmt.allocPrint(alloc, "{s}/.cache/wiseline", .{home}) catch return "/tmp";
     }
+    if (root.len == 0) return "";
     writeScript(root, "shellIntegration.bash", script_bash);
     writeScript(root, "shellIntegration.zsh", script_zsh);
     writeScript(root, "shellIntegration.fish", script_fish);
     writeScript(root, "shellIntegration.ps1", script_ps1);
     return root;
+}
+
+/// In-place backslash -> forward slash (Windows argv paths only).
+fn replaceCharInPlace(buf: []u8, from: u8, to: u8) void {
+    for (buf) |*b| {
+        if (b.* == from) b.* = to;
+    }
 }
 
 fn writeScript(root: []const u8, name: []const u8, data: []const u8) void {
@@ -1180,14 +1455,16 @@ fn shellName(shell: platform.ShellKind) []const u8 {
     };
 }
 
-/// Process-stable path (read once per session; Go: filepath.Join).
+/// Process-stable path (read once per session; Go: filepath.Join). On
+/// Windows, Go's os.UserHomeDir() reads %USERPROFILE%, not $HOME.
 fn usageLogPath() []const u8 {
     const S = struct {
         var buf: [256]u8 = undefined;
     };
-    const home = envVal("HOME") orelse return "";
-    if (home.len == 0) return "";
-    return std.fmt.bufPrint(&S.buf, "{s}/.local/share/wiseline/usage.jsonl", .{home}) catch "";
+    const home = if (builtin.os.tag == .windows) envVal("USERPROFILE") else envVal("HOME");
+    const h = home orelse return "";
+    if (h.len == 0) return "";
+    return std.fmt.bufPrint(&S.buf, "{s}/.local/share/wiseline/usage.jsonl", .{h}) catch "";
 }
 
 fn endsWithSpace(s: []const u8) bool {
@@ -1449,12 +1726,14 @@ fn onWinch(_: posix.SIG) callconv(.c) void {
 extern "c" fn clock_gettime(clk_id: c_int, tp: *posix.timespec) c_int;
 
 fn monoMs() i64 {
+    if (builtin.os.tag == .windows) return win_impl.monoMs();
     var ts: posix.timespec = undefined;
     _ = clock_gettime(1, &ts); // CLOCK_MONOTONIC
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
 }
 
 fn clockRealtimeMs() i64 {
+    if (builtin.os.tag == .windows) return win_impl.realtimeMs();
     var ts: posix.timespec = undefined;
     _ = clock_gettime(0, &ts); // CLOCK_REALTIME
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
@@ -1463,6 +1742,18 @@ fn clockRealtimeMs() i64 {
 extern "c" fn waitpid(pid: posix.pid_t, status: ?*c_int, options: c_int) posix.pid_t;
 
 fn envVal(name: []const u8) ?[]const u8 {
+    if (builtin.os.tag == .windows) {
+        // PEB environment via a rotating pool: callers may hold two
+        // results at once (spawnChild's HOME + ZDOTDIR); the pool keeps
+        // recent values independent like the posix environ block does.
+        const S = struct {
+            var bufs: [4][512]u8 = undefined;
+            var next: usize = 0;
+        };
+        const buf = &S.bufs[S.next];
+        S.next = (S.next + 1) % S.bufs.len;
+        return win_impl.getEnvBuf(name, buf);
+    }
     var nbuf: [64]u8 = undefined;
     if (name.len >= nbuf.len) return null;
     @memcpy(nbuf[0..name.len], name);
@@ -1472,7 +1763,14 @@ fn envVal(name: []const u8) ?[]const u8 {
 }
 
 /// Blocking fd write (stdout/stderr; loop until done or hard error).
+/// Windows: the console write goes through the -10/-11/-12 handle
+/// pseudo-constants — CRT fd writes on console handles are a different,
+/// unreliable world (main.zig rawWrite learned this the hard way).
 fn fdWriteAll(fd: i32, bytes: []const u8) void {
+    if (builtin.os.tag == .windows) {
+        win_impl.writeConsole(fd, bytes);
+        return;
+    }
     var off: usize = 0;
     while (off < bytes.len) {
         const n = c.write(fd, bytes.ptr + off, bytes.len - off);
@@ -1482,6 +1780,9 @@ fn fdWriteAll(fd: i32, bytes: []const u8) void {
 }
 
 fn fileExists(path: []const u8) bool {
+    if (builtin.os.tag == .windows) {
+        return win_impl.fileExists(std.heap.c_allocator, path);
+    }
     var pbuf: [512]u8 = undefined;
     if (path.len >= pbuf.len) return false;
     @memcpy(pbuf[0..path.len], path);
@@ -1528,6 +1829,12 @@ fn dumpBytes(path: []const u8, chunk: []const u8) void {
         line_buf[off] = '\n';
         off += 1;
     }
+    if (builtin.os.tag == .windows) {
+        const h = win_impl.openAppend(std.heap.c_allocator, path) catch return;
+        win_impl.writeAppend(h, line_buf[0..off]);
+        win_impl.closeHandle(h);
+        return;
+    }
     var pbuf: [512]u8 = undefined;
     if (path.len >= pbuf.len) return;
     @memcpy(pbuf[0..path.len], path);
@@ -1542,6 +1849,7 @@ fn dumpBytes(path: []const u8, chunk: []const u8) void {
 }
 
 fn lookPath(alloc: Allocator, name: []const u8) ?[]const u8 {
+    if (builtin.os.tag == .windows) return lookPathWindows(alloc, name);
     // Go exec.LookPath: bare names search $PATH; anything with a separator
     // is used as-is (a missing exec bit surfaces at execve, exit 127).
     if (std.mem.indexOfScalar(u8, name, '/') != null) {
@@ -1553,6 +1861,27 @@ fn lookPath(alloc: Allocator, name: []const u8) ?[]const u8 {
         const d = if (dir.len == 0) "." else dir;
         const cand = std.fmt.allocPrint(alloc, "{s}/{s}", .{ d, name }) catch return null;
         if (fileExecutable(cand)) return cand;
+    }
+    return null;
+}
+
+/// Windows LookPath: `;`-separated $PATH, PATHEXT-style probes with .exe
+/// first, existence (not the exec bit) decides. A name containing a
+/// separator is used as-is (CreateProcess resolves it against the cwd).
+fn lookPathWindows(alloc: Allocator, name: []const u8) ?[]const u8 {
+    if (std.mem.indexOfAny(u8, name, "/\\") != null) {
+        if (!fileExists(name)) return null;
+        return alloc.dupe(u8, name) catch null;
+    }
+    const path_env = envVal("PATH") orelse return null;
+    var it = std.mem.splitScalar(u8, path_env, ';');
+    while (it.next()) |dir| {
+        const d = if (dir.len == 0) "." else dir;
+        const exts = [_][]const u8{ "", ".exe", ".com", ".bat", ".cmd" };
+        for (exts) |ext| {
+            const cand = std.fmt.allocPrint(alloc, "{s}\\{s}{s}", .{ d, name, ext }) catch return null;
+            if (fileExists(cand)) return cand;
+        }
     }
     return null;
 }
@@ -1597,6 +1926,27 @@ test "isGhostAccept and isCursorNavigation" {
     try std.testing.expect(isCursorNavigation("\x1b[D"));
     try std.testing.expect(isCursorNavigation("\x1bb"));
     try std.testing.expect(!isCursorNavigation("a"));
+}
+
+test "cmd PROMPT default matches the platform default, user prompt wraps" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // No user PROMPT: the exact marker composition windows.zig injects.
+    try std.testing.expectEqualStrings(
+        "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G $E]6973;PE$E\\",
+        try cmdPromptValue(a, ""),
+    );
+    // A user-set PROMPT renders verbatim between CWDRAW and PE (here: a
+    // prompt that itself carries PE — composition still appends ours).
+    try std.testing.expectEqualStrings(
+        "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$E]6973;PE$E\\$E]6973;PE$E\\",
+        try cmdPromptValue(a, "$E]6973;PE$E\\"),
+    );
+    try std.testing.expectEqualStrings(
+        "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G$_$D$T$G $E]6973;PE$E\\",
+        try cmdPromptValue(a, "$P$G$_$D$T$G "),
+    );
 }
 
 test "needsQuoting and quoteFor" {

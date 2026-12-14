@@ -24,6 +24,10 @@ pub const SavedState = impl.SavedState;
 /// Raw-mode wrapper around the user's real terminal.
 pub const Terminal = impl.Terminal;
 
+/// True when stdin is attached to this platform's interactive terminal —
+/// the session's startup check (posix: tcgetattr, windows: console mode).
+pub const isInteractive = impl.Terminal.isInteractive;
+
 /// The wrapped shell process, running under a PTY (posix) or pseudoconsole
 /// (windows). The caller owns the argv/env composition (integration scripts,
 /// marker env vars); the backend only supplies the process plumbing.

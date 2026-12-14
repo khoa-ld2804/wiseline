@@ -241,7 +241,9 @@ pub const Store = struct {
         }
         var f = d.createFile(sys_io, s.log_path, .{
             .truncate = false,
-            .permissions = .fromMode(0o644),
+            // 0o644 (owner rw, world r) is a POSIX mode; the Windows
+            // Permissions enum is attribute-based and has no fromMode.
+            .permissions = if (builtin.os.tag == .windows) .default_file else .fromMode(0o644),
         }) catch return;
         defer f.close(sys_io);
         const size = (f.stat(sys_io) catch return).size;

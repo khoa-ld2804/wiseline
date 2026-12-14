@@ -116,6 +116,24 @@ extern "kernel32" fn DeleteProcThreadAttributeList(list: *PROC_THREAD_ATTRIBUTE_
 
 extern "kernel32" fn GetFileAttributesW(path: [*:0]const u16) callconv(.winapi) windows.DWORD;
 
+extern "kernel32" fn GetConsoleCP() callconv(.winapi) windows.DWORD;
+extern "kernel32" fn SetConsoleCP(cp: windows.DWORD) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn GetConsoleOutputCP() callconv(.winapi) windows.DWORD;
+extern "kernel32" fn SetConsoleOutputCP(cp: windows.DWORD) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
+extern "kernel32" fn Sleep(ms: windows.DWORD) callconv(.winapi) void;
+
+extern "kernel32" fn CreateFileW(
+    name: [*:0]const u16,
+    desired_access: windows.DWORD,
+    share_mode: windows.DWORD,
+    attrs: ?*windows.SECURITY_ATTRIBUTES,
+    creation_disposition: windows.DWORD,
+    flags_and_attributes: windows.DWORD,
+    template_file: ?windows.HANDLE,
+) callconv(.winapi) windows.HANDLE;
+
 const INVALID_FILE_ATTRIBUTES: windows.DWORD = 0xFFFFFFFF;
 
 const STD_INPUT_HANDLE: windows.DWORD = 0xFFFFFFF6; // (DWORD)(-10)
@@ -131,16 +149,56 @@ const ENABLE_LINE_INPUT: windows.DWORD = 0x0002;
 const ENABLE_ECHO_INPUT: windows.DWORD = 0x0004;
 const ENABLE_WINDOW_INPUT: windows.DWORD = 0x0008;
 const ENABLE_VIRTUAL_TERMINAL_INPUT: windows.DWORD = 0x0200;
+// Console output mode flag (docs): the child may emit VT, we must too.
+const ENABLE_VIRTUAL_TERMINAL_PROCESSING: windows.DWORD = 0x0004;
 
-pub const SavedState = struct { input: windows.HANDLE, mode: windows.DWORD };
+/// STARTUPINFOW.dwFlags: std handles come from STARTUPINFO (here: null —
+/// the pseudoconsole attribute supplies the child's console). Without it a
+/// redirected parent stderr is handed down and bash with a non-tty stderr
+/// starts non-interactive (Go reference: pty_windows.go siex.Flags).
+const STARTF_USESTDHANDLES: windows.DWORD = 0x00000100;
+
+const GENERIC_WRITE: windows.DWORD = 0x40000000;
+const FILE_SHARE_READ: windows.DWORD = 0x00000001;
+const OPEN_ALWAYS: windows.DWORD = 4;
+/// FILE_APPEND_DATA: WriteFile on this handle appends (offset moves to EOF).
+const FILE_APPEND_DATA: windows.DWORD = 0x00000004;
+const FILE_ATTRIBUTE_NORMAL: windows.DWORD = 0x00000080;
+const INVALID_HANDLE_VALUE: windows.HANDLE = @ptrFromInt(std.math.maxInt(usize));
+const CP_UTF8: windows.DWORD = 65001;
+const TEMP_PATH_WIDE: windows.DWORD = 260;
+
+/// Console state captured by enableRaw: input mode, output VT mode and
+/// both code pages. Code pages belong to the console and would otherwise
+/// outlive wis, so restore puts every one of them back.
+pub const SavedState = struct {
+    input: windows.HANDLE,
+    mode: windows.DWORD,
+    output: windows.HANDLE = undefined,
+    out_mode: windows.DWORD = 0,
+    have_out_mode: bool = false,
+    /// 0 = unknown (Get failed): skip restoring that code page.
+    in_cp: windows.DWORD = 0,
+    out_cp: windows.DWORD = 0,
+};
 
 pub const Terminal = struct {
     pub const EnableError = error{ NoConsole, SetModeFailed };
     pub const SizeError = error{ NoConsole, IoctlFailed };
 
+    /// True when stdin is a console — the interactive-terminal check the
+    /// session entry point performs (posix: tcgetattr).
+    pub fn isInteractive() bool {
+        const input = GetStdHandle(STD_INPUT_HANDLE) orelse return false;
+        var mode: windows.DWORD = 0;
+        return GetConsoleMode(input, &mode).toBool();
+    }
+
     /// Raw console input: VT sequences delivered verbatim, no line editing,
     /// no echo, no signal processing. Mirrors the Go reference's
-    /// `xterm.MakeRaw` on the Windows input handle.
+    /// `xterm.MakeRaw` on the Windows input handle, plus the console
+    /// output the session speaks: VT processing on output and UTF-8 both
+    /// ways (a CP932/CP437 console garbles the box drawing and icons).
     pub fn enableRaw() EnableError!SavedState {
         const input = GetStdHandle(STD_INPUT_HANDLE) orelse return error.NoConsole;
         var old: windows.DWORD = 0;
@@ -149,11 +207,26 @@ pub const Terminal = struct {
         raw &= ~@as(windows.DWORD, ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT);
         raw |= ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_WINDOW_INPUT;
         if (!SetConsoleMode(input, raw).toBool()) return error.SetModeFailed;
-        return .{ .input = input, .mode = old };
+        var saved = SavedState{ .input = input, .mode = old };
+
+        const output = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (output != null and GetConsoleMode(output.?, &saved.out_mode).toBool()) {
+            saved.output = output.?;
+            saved.have_out_mode = true;
+            _ = SetConsoleMode(output.?, saved.out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        }
+        saved.in_cp = GetConsoleCP();
+        saved.out_cp = GetConsoleOutputCP();
+        _ = SetConsoleCP(CP_UTF8);
+        _ = SetConsoleOutputCP(CP_UTF8);
+        return saved;
     }
 
     pub fn restore(saved: SavedState) void {
         _ = SetConsoleMode(saved.input, saved.mode);
+        if (saved.have_out_mode) _ = SetConsoleMode(saved.output, saved.out_mode);
+        if (saved.in_cp != 0) _ = SetConsoleCP(saved.in_cp);
+        if (saved.out_cp != 0) _ = SetConsoleOutputCP(saved.out_cp);
     }
 
     /// The visible window size of the real console.
@@ -185,7 +258,9 @@ pub const Terminal = struct {
 /// accepts BEL or ST. Sequence: PS, CWDRAW;$P (raw cwd payload), the plain
 /// `$P$G ` prompt, PE.
 const cmd_prompt_value = "$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G $E]6973;PE$E\\";
-const cmd_prompt_env_entry = "PROMPT=" ++ cmd_prompt_value;
+/// Public: the session composes the same shape around a user-set PROMPT
+/// (markers PS + CWDRAW + user prompt + PE) instead of this default.
+pub const cmd_prompt_env_entry = "PROMPT=" ++ cmd_prompt_value;
 
 /// Composes the UTF-16 environment block for CreateProcessW
 /// (`KEY=VALUE\0` entries + final double NUL). Empty `env` inherits the
@@ -356,6 +431,11 @@ pub const Child = struct {
 
         var siex: STARTUPINFOEXW = std.mem.zeroes(STARTUPINFOEXW);
         siex.StartupInfo.cb = @sizeOf(STARTUPINFOEXW);
+        // Null std handles + STARTF_USESTDHANDLES: the child gets the
+        // pseudoconsole for all three. Without it a redirected parent
+        // stderr is handed down, and bash with a non-tty stderr starts
+        // non-interactive (no prompt, --init-file never read).
+        siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         siex.lpAttributeList = attr;
         var pi: windows.PROCESS.INFORMATION = undefined;
 
@@ -453,14 +533,15 @@ pub fn findGitBash(allocator: std.mem.Allocator) error{OutOfMemory}!?[]u8 {
     return null;
 }
 
-fn fileExists(allocator: std.mem.Allocator, path: []const u8) bool {
+/// Reports a path's existence (session lookPath uses this on Windows).
+pub fn fileExists(allocator: std.mem.Allocator, path: []const u8) bool {
     const path16 = std.unicode.utf8ToUtf16LeAllocZ(allocator, path) catch return false;
     defer allocator.free(path16);
     return GetFileAttributesW(path16.ptr) != INVALID_FILE_ATTRIBUTES;
 }
 
 /// LOCALAPPDATA from the PEB environment (std 0.17 has no getenv surface).
-fn getLocalAppData(allocator: std.mem.Allocator) ?[]u8 {
+pub fn getLocalAppData(allocator: std.mem.Allocator) ?[]u8 {
     const env = windows.peb().ProcessParameters.Environment;
     const needle = std.unicode.utf8ToUtf16LeStringLiteral("LOCALAPPDATA");
     var i: usize = 0;
@@ -482,4 +563,178 @@ test "cmd PROMPT marker composition" {
         "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G $E]6973;PE$E\\",
         cmd_prompt_env_entry,
     );
+}
+
+// ================= parent-side session helpers =================
+//
+// The session loop on Windows cannot poll two fds like posix.zig's
+// `std.posix.poll` over [stdin, master]; instead reader threads block in
+// ReadFile and hand chunks to the loop through queues. Everything the
+// loop needs from the OS side lives here, declared against the
+// documented kernel32 ABI — no CRT fd functions (main.zig's rawWrite
+// comment: GetStdHandle takes the -10/-11/-12 pseudo-constants, not
+// Unix fds, and CRT writes on console handles are a separate world).
+
+/// Reads one chunk from the real console's input buffer. Blocks until a
+/// key arrives; 0 = the console is gone (loop stops polling stdin).
+pub fn readStdin(buf: []u8) error{ReadFailed}!usize {
+    if (buf.len == 0) return 0;
+    const input = GetStdHandle(STD_INPUT_HANDLE) orelse return error.ReadFailed;
+    var got: windows.DWORD = 0;
+    const want: windows.DWORD = @intCast(@min(buf.len, 1 << 30));
+    if (!ReadFile(input, buf.ptr, want, &got, null).toBool()) return error.ReadFailed;
+    return got;
+}
+
+/// Blocking console write (stdout/stderr). KEY: GetStdHandle takes the
+/// pseudo-constants, NOT Unix fds.
+pub fn writeConsole(fd: i32, bytes: []const u8) void {
+    const which: windows.DWORD = if (fd == 1) STD_OUTPUT_HANDLE else 0xFFFFFFF4; // -12
+    const h = GetStdHandle(which) orelse return;
+    var off: usize = 0;
+    while (off < bytes.len) {
+        var n: windows.DWORD = 0;
+        const want: windows.DWORD = @intCast(@min(bytes.len - off, 1 << 30));
+        if (!WriteFile(h, bytes.ptr + off, want, &n, null).toBool() or n == 0) return;
+        off += n;
+    }
+}
+
+/// The parent environment, one `KEY=VALUE` UTF-8 entry at a time (posix:
+/// c.environ). Allocations are the caller's problem.
+pub fn environAlloc(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged([]const u8)) !void {
+    const env = windows.peb().ProcessParameters.Environment;
+    var i: usize = 0;
+    while (env[i] != 0) {
+        var end = i;
+        while (env[end] != 0) : (end += 1) {}
+        const entry16 = env[i..end];
+        const entry8 = try std.unicode.utf16LeToUtf8Alloc(allocator, entry16);
+        try out.append(allocator, entry8);
+        i = end + 1;
+    }
+}
+
+/// getenv for the parent's environment, allocation-free: the value is
+/// copied into `out_buf` and returned as a slice of it. Null when unset,
+/// invalid UTF-8, or the buffer is too small. (Session callers treat the
+/// result as transient; `getEnvAlloc` is the owned variant.)
+pub fn getEnvBuf(name: []const u8, out_buf: []u8) ?[]const u8 {
+    const env = windows.peb().ProcessParameters.Environment;
+    var name16_buf: [64]u16 = undefined;
+    if (name.len * 2 > name16_buf.len) return null;
+    const name_len = std.unicode.utf8ToUtf16Le(name16_buf[0..], name) catch return null;
+    const name16 = name16_buf[0..name_len];
+    var i: usize = 0;
+    while (env[i] != 0) {
+        var end = i;
+        while (env[end] != 0) : (end += 1) {}
+        const entry = env[i..end];
+        if (entry.len > name_len and windows.eqlIgnoreCaseWtf16(entry[0..name_len], name16) and entry[name_len] == '=') {
+            const value = entry[name_len + 1 ..];
+            const need = std.unicode.utf16LeToUtf8(out_buf, value) catch return null;
+            return out_buf[0..need];
+        }
+        i = end + 1;
+    }
+    return null;
+}
+
+/// Opens (or creates) an append-mode debug log file. The session keeps
+/// this handle open for its whole lifetime, like the posix open(2) path.
+pub fn openAppend(allocator: std.mem.Allocator, path: []const u8) error{ OutOfMemory, InvalidUtf8, NameTooLong, OpenFailed }!windows.HANDLE {
+    const path16 = std.unicode.utf8ToUtf16LeAllocZ(allocator, path) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidUtf8 => return error.InvalidUtf8,
+    };
+    defer allocator.free(path16);
+    const h = CreateFileW(
+        path16.ptr,
+        GENERIC_WRITE | FILE_APPEND_DATA,
+        FILE_SHARE_READ,
+        null,
+        OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        null,
+    );
+    if (h == INVALID_HANDLE_VALUE) return error.OpenFailed;
+    return h;
+}
+
+/// One debug-line append write on a FILE_APPEND_DATA handle.
+pub fn writeAppend(h: windows.HANDLE, bytes: []const u8) void {
+    var n: windows.DWORD = 0;
+    const want: windows.DWORD = @intCast(@min(bytes.len, 1 << 30));
+    if (!WriteFile(h, bytes.ptr, want, &n, null).toBool()) return;
+}
+
+/// Milliseconds since boot — the echo-gate monotonic clock (posix:
+/// CLOCK_MONOTONIC; GetTickCount64 is the documented tick counterpart).
+pub fn monoMs() i64 {
+    return @intCast(GetTickCount64());
+}
+
+/// One 8 ms loop tick (posix: the poll timeout). Sleep is the documented
+/// console-safe delay; the loop's cadence, not its precision, matters.
+pub fn sleepTick() void {
+    Sleep(8);
+}
+
+/// Closes a file/console handle (debug log teardown).
+pub fn closeHandle(h: windows.HANDLE) void {
+    _ = CloseHandle(h);
+}
+
+/// Milliseconds since the Unix epoch, for the debug log's time stamps.
+pub fn realtimeMs() i64 {
+    var now: std.os.windows.FILETIME = undefined;
+    GetSystemTimeAsFileTime(&now);
+    // FILETIME: 100-ns intervals since 1601-01-01; the Unix epoch is
+    // 116444736000000000 intervals earlier (documented constant).
+    const unix_offset: u64 = 116444736000000000;
+    const intervals: u64 = (@as(u64, now.dwHighDateTime) << 32) | now.dwLowDateTime;
+    if (intervals < unix_offset) return 0;
+    return @intCast((intervals - unix_offset) / 10000);
+}
+
+extern "kernel32" fn GetSystemTimeAsFileTime(out: *std.os.windows.FILETIME) callconv(.winapi) void;
+extern "kernel32" fn GetTempPathW(buf_len: windows.DWORD, buf: [*]u16) callconv(.winapi) windows.DWORD;
+
+/// The user's temp dir (UTF-8, allocated): %TEMP%, %TMP, then the
+/// documented fallback GetTempPathW (ANSI system default).
+pub fn tempDirAlloc(allocator: std.mem.Allocator) error{ OutOfMemory }![]u8 {
+    if (getEnvAlloc(allocator, "TEMP") catch null) |t| {
+        if (t.len > 0) return t;
+        allocator.free(t);
+    }
+    if (getEnvAlloc(allocator, "TMP") catch null) |t| {
+        if (t.len > 0) return t;
+        allocator.free(t);
+    }
+    const buf16 = allocator.alloc(u16, TEMP_PATH_WIDE) catch return error.OutOfMemory;
+    defer allocator.free(buf16);
+    const n = GetTempPathW(@intCast(buf16.len), buf16.ptr);
+    if (n == 0 or n >= buf16.len) return allocator.dupe(u8, "\\temp") catch error.OutOfMemory;
+    return std.unicode.utf16LeToUtf8Alloc(allocator, buf16[0..n]) catch error.OutOfMemory;
+}
+
+/// getenv, allocating the UTF-8 result (session envVal's Windows twin).
+pub fn getEnvAlloc(allocator: std.mem.Allocator, name: []const u8) error{OutOfMemory}!?[]u8 {
+    const env = windows.peb().ProcessParameters.Environment;
+    var name16_buf: [64]u16 = undefined;
+    if (name.len * 2 > name16_buf.len) return null;
+    const name_len = std.unicode.utf8ToUtf16Le(name16_buf[0..], name) catch return null;
+    const name16 = name16_buf[0..name_len];
+    var i: usize = 0;
+    while (env[i] != 0) {
+        var end = i;
+        while (env[end] != 0) : (end += 1) {}
+        const entry = env[i..end];
+        if (entry.len > name_len and windows.eqlIgnoreCaseWtf16(entry[0..name_len], name16) and entry[name_len] == '=') {
+            const value = entry[name_len + 1 ..];
+            return std.unicode.utf16LeToUtf8Alloc(allocator, value) catch error.OutOfMemory;
+        }
+        i = end + 1;
+    }
+    return null;
 }

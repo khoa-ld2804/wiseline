@@ -55,6 +55,13 @@ pub const Terminal = struct {
         return .{ .termios = old };
     }
 
+    /// True when stdin is a tty — the interactive-terminal check the
+    /// session entry point performs (windows: GetConsoleMode on stdin).
+    pub fn isInteractive() bool {
+        _ = posix.tcgetattr(posix.STDIN_FILENO) catch return false;
+        return true;
+    }
+
     pub fn restore(saved: SavedState) void {
         posix.tcsetattr(tty_fd, .NOW, saved.termios) catch {};
     }

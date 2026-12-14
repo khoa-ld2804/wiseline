@@ -1,7 +1,9 @@
 # Windows interactive sessions — plan
 
-Status: **plan**, not started. Base: `0bd0584`. Reference: the Go fix in
-`khoa-ld2804/wiseline` (`7f6c8cd` session: Windows ConPTY sessions start,
+Status: **implemented** (compile-verified; runtime verification on
+Windows boxes pending). Base: `0bd0584`; implemented on top of the
+alpha.3 tree. Reference: the Go fix in `khoa-ld2804/wiseline`
+(`7f6c8cd` session: Windows ConPTY sessions start,
 `616a4e7` LF scripts).
 
 ## Where it stands
@@ -93,6 +95,27 @@ Untouched: `posix.zig`, tracker, renderer, engine, specs.
    prompt rendered, `git ch` shows the popup, `exit` ends wis with code 0,
    console code page restored afterwards.
 3. Linux regression in tmux: popup on `git ch`, `exit` ends the session.
+
+## As built (2026-12-14)
+
+- Deviation from the changes list: the 8 ms tick is kernel32 `Sleep`, not
+  `std.Thread.ResetEvent` — 0.17.1 std has no ResetEvent/Mutex surface at
+  all (the risk item below called this out; verified against the shipped
+  std source). The session keeps its own Spin lock for the queues, as the
+  posix mailbox already does.
+- The plan's argv/env scope grew into a full parent-side helper set in
+  `windows.zig` (`readStdin`, `writeConsole`, `environAlloc`/`getEnvBuf`
+  from the PEB, `openAppend`/`writeAppend` for the debug log,
+  `monoMs`/`realtimeMs`, `tempDirAlloc`) — the session loop on Windows
+  touches no CRT fd functions.
+- cmd PROMPT: the user's PROMPT is wrapped (PS + CWDRAW + user + PE), the
+  inherited one stripped first; the default composition is the tested
+  `cmd_prompt_env_entry`, byte-identical.
+- Verification status: (1) done — 51/51 native tests, x86_64-windows and
+  aarch64-macos cross-builds, live Linux PTY smoke (prompt, `git ch`
+  ghost `eckout`, clean exit 0) after the run/runPosix/runWindows split.
+  (2) pending on a Windows box. (3) the python PTY harness covers the
+  live loop; the tmux run is pending.
 
 ## Open question
 

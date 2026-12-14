@@ -7,10 +7,14 @@ over the Fig completion-spec corpus. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 3** (`v0.1.0-alpha.3`, released) — the offline engine is
-parity-tested against the Go binary, and the **interactive wrapped
-session works on Linux** (posix PTY, ghost + popups, e2e smoke-verified
-live). The Windows session loop is the remaining port.
+**Alpha 4** (`v0.1.0-alpha.4`) — the Windows session port
+(`WINDOWS-PLAN.md`, implemented) on top of alpha.3: the offline engine is
+parity-tested against the Go binary, the **interactive wrapped session
+works on Linux** (posix PTY, ghost + popups, e2e smoke-verified live), and
+the Windows ConPTY session loop (reader threads + queues, waiter, console
+VT/code-page setup, cmd.exe via PROMPT markers) is ported and
+cross-compile-verified — runtime verification on real Windows boxes is
+the remaining step.
 
 | Capability | State |
 |---|---|
@@ -20,8 +24,9 @@ live). The Windows session loop is the remaining port.
 | Suggestion engine (offline mode) | parity with the Go binary on all probes |
 | `complete '<line>' [--text]`, `specs list`, `--version` CLI | working |
 | posix platform layer (forkpty/raw/SIGWINCH) | e2e-tested on Linux |
-| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + session loop, 50 tests + live ghost-render smoke |
-| Windows: offline CLI + cross-compile | compile-verified (PE32+); session loop port (ConPTY) is next — the Go repo ships the full Windows session today |
+| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + session loop, 51 tests + live ghost-render smoke |
+| Windows: offline CLI + cross-compile | compile-verified (PE32+) |
+| **Windows ConPTY session** (`start --shell pwsh\|cmd\|bash`) | ported per `WINDOWS-PLAN.md` — ConPTY reader-thread loop, console VT+UTF-8 setup with restore, cmd.exe prompt markers via `PROMPT` (user prompt wrapped, not replaced); cross-compile-verified, runtime verification on Windows boxes in progress |
 
 Prebuilt binaries (linux/windows/darwin, hermetic container builds):
 [releases](https://github.com/khoa-ld2804/wiseline-zig/releases).
