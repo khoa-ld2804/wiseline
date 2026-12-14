@@ -29,10 +29,11 @@ Benchmarks (this machine, release build, `-s -w`):
 
 | Metric | Result | Target |
 |---|---|---|
-| `complete 'git ch'` cold | 21–27 ms | < 25 ms ✅ (≈) |
-| `--version` startup | 1 ms | < 5 ms ✅ |
+| `complete 'git ch'` cold | 20 ms, 25 MB peak | < 25 ms ✅ |
+| `--version` startup | 1 ms, 4 MB peak | < 5 ms ✅ |
+| live wrapped session | ~20 MB steady (engine in background) | — |
 | binary size | 7.6 MB | < 8 MB ✅ |
-| spec registry init | ~3 ms (index frame only) | < 5 ms ✅ |
+| spec registry init | ~7 ms (index frame only, off the prompt path) | < 5 ms ✅ |
 
 Bugs found and fixed during the e2e (worth remembering):
 

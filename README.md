@@ -83,10 +83,15 @@ annotated tour of the code (KEY comments mark every load-bearing decision).
 
 ## Benchmarks (Linux x86_64, Go 1.27)
 
+Memory column measured with `/usr/bin/time -v` (one-shot peak) and
+`/proc/<pid>/status` (live session); upstream and rs numbers are from
+their READMEs, so treat cross-machine comparisons as approximate.
+
 | Metric | wiseline | inshellisense (Node) | inshellisense-rs |
 |---|---|---|---|
-| `complete 'git ch'` one-shot | ~21-27 ms | ~624 ms | ~20 ms |
-| `--version` startup | 1 ms | ~103 ms | ~1.5 ms |
+| `complete 'git ch'` one-shot | ~20 ms, 25 MB peak | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
+| `--version` startup | 1 ms, 4 MB peak | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
+| Live wrapped session | ~20 MB steady (engine built in background) | ~75 MB | ~21 MB peak |
 | Binary | 7.6 MB (3.9 MB is the spec bundle) | — | 6.2 MB |
 | Keystroke → render | deterministic, no GC pauses under load | V8 GC jitter | < 1 ms |
 
