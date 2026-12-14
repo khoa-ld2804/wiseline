@@ -7,19 +7,23 @@ over the Fig completion-spec corpus. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 1** — the offline engine is complete and parity-tested; the
-interactive PTY session layer is in progress.
+**Alpha 2** (`v0.1.0-alpha.2`, released) — the offline engine is complete
+and parity-tested against the Go binary; the interactive PTY session
+layer (vt tracker, renderer, session loop) is being ported now.
 
 | Capability | State |
 |---|---|
-| 1470 embedded Fig specs (ISHBNDL1 zstd bundle, lazy frames) | working |
-| Tokenizer (upstream 4-state machine, 63-case parity suite) | 35/35 tests |
+| 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working — 3.6 ms / 3.9 MB cold `complete` |
+| Tokenizer (upstream 4-state machine, 63-case parity suite) | parity-tested |
 | Resolver (3-transition loop, persistent options, load_spec) | working |
 | Suggestion engine (offline mode) | parity with the Go binary on all probes |
 | `complete '<line>' [--text]`, `specs list`, `--version` CLI | working |
 | posix platform layer (forkpty/raw/SIGWINCH) | e2e-tested on Linux |
-| Windows ConPTY backend + cross-compile | compile-verified (PE32+) |
-| Interactive wrapped session (tracker + renderer) | in progress |
+| Windows ConPTY backend + cross-compile | compile-verified (PE32+), portable CLI output |
+| Interactive wrapped session (tracker + renderer + loop) | **in progress** — porting from the Go reference |
+
+Prebuilt binaries (linux/windows/darwin, hermetic container builds):
+[releases](https://github.com/khoa-ld2804/wiseline-zig/releases).
 
 ## Build & run
 
@@ -28,7 +32,7 @@ zig build -Drelease=true
 ./zig-out/bin/wis complete 'git ch' --text   # → eckout
 ./zig-out/bin/wis complete 'git ch'          # → checkout (top suggestion)
 ./zig-out/bin/wis specs list --plain
-zig build test                               # 35/35
+zig build test                               # 37/37
 ```
 
 Requires Zig 0.17.1 (zls 0.17.0 pairs with it).
@@ -36,18 +40,19 @@ Requires Zig 0.17.1 (zls 0.17.0 pairs with it).
 ## Layout
 
 ```
-src/spec/     model · bundle (pure-Zig std.compress.zstd) · parser · resolver · filter
+src/spec/     model · wisc (compact corpus, encoder+decoder co-located) · parser · resolver · filter
 src/suggest.zig   offline engine (first-word, subcommand/option/arg, ranking)
 src/platform/ posix forkpty backend + Windows ConPTY backend, comptime-dispatched
-src/BENCH.md  Go-vs-Zig memory/time measurements — and why Zig does not win yet
+src/BENCH.md  cross-language measurements — the corpus design dominates; decompose before blaming the language
 ```
 
 ## Why a second language
 
 The Go implementation is the reference; this port is the systems-learning
 exercise: hand-rolled termios/PTY handling, C-ABI interop, comptime platform
-dispatch, explicit allocators, and a pure-Zig zstd decoder over the same
-corpus. Parity is verified against the Go binary, not against vibes.
+dispatch, explicit allocators, and a hand-decoded binary corpus format over
+the same spec data. Parity is verified against the Go binary, not against
+vibes.
 
 ## Credits
 
