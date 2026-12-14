@@ -211,6 +211,12 @@ func (r *Renderer) DrawPopup(
 		w(out, moveDown(gap+1))
 	}
 
+	// KEY: horizontal padding keeps the box at the cursor column (where the
+	// user is typing), clamped so the box never overflows the right edge —
+	// upstream emits this as repeated cursor-right before every row.
+	sugBoxWidth := min(suggestionWidth, cols-2) + 2
+	padding := clampInt(st.CursorCol, 0, maxInt(cols-sugBoxWidth, 0))
+
 	visible := suggestions[:min(len(suggestions), maxVisible(drawRows))]
 	page := pageOf(cursor, maxVisible(drawRows))
 	if page > 0 {
@@ -220,7 +226,7 @@ func (r *Renderer) DrawPopup(
 	for i, s := range visible {
 		row := suggestionRow(s, i == cursor%maxVisible(drawRows), cols, r.cfg)
 		r.popupRows++
-		r.emitPopupRow(out, row, rowIdx, drawRows)
+		r.emitPopupRow(out, row, rowIdx, drawRows, padding)
 		rowIdx++
 	}
 
@@ -231,7 +237,7 @@ func (r *Renderer) DrawPopup(
 				break
 			}
 			r.popupRows++
-			r.emitPopupRow(out, borderedRow(line, descStyle, cols), rowIdx, drawRows)
+			r.emitPopupRow(out, borderedRow(line, descStyle, cols), rowIdx, drawRows, padding)
 			rowIdx++
 		}
 	}
@@ -240,10 +246,11 @@ func (r *Renderer) DrawPopup(
 	r.popupSig = sig
 }
 
-func (r *Renderer) emitPopupRow(out io.Writer, row string, rowIdx, totalRows int) {
+func (r *Renderer) emitPopupRow(out io.Writer, row string, rowIdx, totalRows, padding int) {
 	if rowIdx > 0 {
 		w(out, moveDown(1))
 	}
+	w(out, strings.Repeat("\x1b[1C", padding))
 	w(out, row)
 }
 
@@ -423,12 +430,29 @@ func moveUp(n int) string {
 	if n <= 0 {
 		return "\x1b[F"
 	}
-	return sprintf("[%dF", n)
+	return sprintf("\x1b[%dF", n)
 }
 
 func moveDown(n int) string {
 	if n <= 0 {
 		return "\x1b[E"
 	}
-	return sprintf("[%dE", n)
+	return sprintf("\x1b[%dE", n)
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }

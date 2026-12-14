@@ -276,8 +276,6 @@ func (s *Session) run() int {
 
 	exit := -1
 	for {
-		// prompt-driven history refresh (cheap mtime check on PS)
-		s.outBuf.Reset()
 		select {
 		case code := <-exitCh:
 			exit = code
@@ -310,13 +308,13 @@ func (s *Session) run() int {
 		case res := <-resCh:
 			s.applyResponse(res)
 		}
+		// suggestion work first so its UI bytes flush in the same write.
+		s.maybeRequest()
 		s.writeBuf()
 		if exit >= 0 {
 			s.writeNow("\x1bc")
 			return exit
 		}
-		// schedule suggestion work after every tick
-		s.maybeRequest()
 	}
 }
 
@@ -352,6 +350,9 @@ func (s *Session) drain() {
 func (s *Session) writeBuf() {
 	if s.outBuf.Len() > 0 {
 		_, _ = s.stdout.WriteString(s.outBuf.String())
+		// KEY: truncate after writing — a flush that leaves the bytes in
+		// the buffer makes the next writeBuf re-emit them (doubled output).
+		s.outBuf.Reset()
 	}
 }
 
@@ -494,10 +495,22 @@ func (s *Session) handleKey(kb []byte) {
 
 // modelEdit predicts the post-echo line state for common keys; nil means
 // "unknown, release the gate on any observed change".
+//
+// KEY: when several keys are forwarded before any echo arrives (paste,
+// fast typing), each prediction must CHAIN onto the pending model —
+// rebuilding from the observed state each time predicts only the last
+// key and the gate never releases.
 func (s *Session) modelEdit(kb []byte) *editState {
-	st := s.tracker.State()
-	cmd := []rune(st.Command)
-	off := st.CursorOffset
+	cmd := []rune{}
+	off := 0
+	if s.echoModel != nil {
+		cmd = []rune(s.echoModel.command)
+		off = s.echoModel.offset
+	} else {
+		st := s.tracker.State()
+		cmd = []rune(st.Command)
+		off = st.CursorOffset
+	}
 	if len(kb) == 1 {
 		switch kb[0] {
 		case 0x7f, 0x08: // backspace
@@ -551,6 +564,15 @@ func (s *Session) echoResolved() bool {
 	st := s.tracker.State()
 	if s.echoModel != nil {
 		if st.Command == s.echoModel.command && st.CursorOffset == s.echoModel.offset {
+			s.awaitEcho = false
+			s.echoModel = nil
+			return true
+		}
+		// The shell echoed something OTHER than the prediction (a redraw,
+		// a fish abbreviation, completion widgets). Release when the
+		// observed line moved past the pre-forward snapshot, or when the
+		// model is long stale — never wedge the gate on a wrong guess.
+		if st.Command != s.preForwardCommand || time.Since(s.forwardedAt) > 250*time.Millisecond {
 			s.awaitEcho = false
 			s.echoModel = nil
 			return true
@@ -662,7 +684,6 @@ func (s *Session) maybeRequest() {
 		s.argHint = nil
 		s.popup = popupHidden
 		s.renderer.Clear(&s.outBuf)
-		s.writeBuf()
 		return
 	}
 	s.lastTyped = typed

@@ -44,6 +44,21 @@ Bugs found and fixed during the e2e (worth remembering):
 2. **Echo interleaving**: bash echoes per keystroke and our UI redraws
    between, so the e2e capture never contains `git ch` contiguously — the
    test asserts pieces (`git`, ` ch`, `eckout`).
+3. **Burst-typing echo deadlock** (found live on the user's terminal):
+   predictions rebuilt from the *observed* (stale) line per key, so
+   `git ch` forwarded in one burst predicted `h` instead of `git ch` —
+   the gate never released, no ghost, no popup. Fixed by chaining each
+   prediction onto the pending model + a moved-past-snapshot / 250 ms
+   release valve.
+4. **Doubled prompt** (found live): `writeBuf` flushed but never
+   truncated, and a second flush path re-wrote the same bytes — every
+   chunk at a fresh prompt reached the terminal twice. Fixed: writeBuf
+   truncates after writing; the loop-top Reset (which also silently ate
+   UI bytes drawn after the flush) removed.
+5. **Popup at column 0** (found live): rows never moved right to the
+   cursor column — upstream emits per-row `\x1b[1C` padding. Added,
+   clamped to the right edge. (Also: cursor-move helpers had a raw ESC
+   byte embedded in the source instead of `\x1b` — worked, normalized.)
 
 Open followup (stage 2 first item): the wrapped session does not observe
 the child's exit within 5 s of `exit` — the e2e harness force-kills and
