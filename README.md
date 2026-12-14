@@ -91,16 +91,20 @@ The **wiseline-zig** column is the Zig 0.17 port of this architecture
 
 | Metric | wiseline (Go) | wiseline-zig | inshellisense (Node) | inshellisense-rs |
 |---|---|---|---|---|
-| `complete 'git ch'` one-shot | 24.9 ms med, 24.5 MB peak | **22.2 ms med, 24.3 MB peak** (ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
-| `--version` startup | 1 ms, 4 MB peak | **1.9 MB peak** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
+| `complete 'git ch'` one-shot | **5.7 ms med, 6.3 MB peak** (WISC corpus) | **3.6 ms med, 3.9 MB peak** (WISC, ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
+| `--version` startup | 0.85 ms | **0.11 ms** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
 | Live wrapped session | ~20 MB steady (engine in background) | (session layer in progress) | ~75 MB | ~21 MB peak |
-| Binary | 7.6 MB (3.9 MB is the spec bundle) | 9.4 MB (unstripped) | — | 6.2 MB |
+| Binary | 11.6 MB (WISC corpus embedded, stripped) | 10.3 MB | — | 6.2 MB |
 | Keystroke → render | deterministic, no GC pauses under load | deterministic | V8 GC jitter | < 1 ms |
 
-Both Go and Zig are dominated by the same zstd decompression window
-(data-shaped, not runtime-shaped); Zig ReleaseFast edges Go on median
-time and halves startup RSS. Method + numbers:
-`../wiseline-zig/src/BENCH.md`.
+Both repos now ship the same WISC corpus (one zlib blob per spec +
+binary records — see `docs/BENCH.md` here and
+`../wiseline-zig/src/BENCH.md`): decompressing exactly the spec a
+query needs killed the 8 MiB zstd-frame window that used to dominate
+both runtimes (23.9/22.2 ms before). Same interleaved batch, Zig
+leads on time and RSS; per-spec decode cost is identical in both
+languages — the only measurable gap left is the Go runtime's own
+baseline.
 
 ## Credits
 
