@@ -86,14 +86,21 @@ annotated tour of the code (KEY comments mark every load-bearing decision).
 Memory column measured with `/usr/bin/time -v` (one-shot peak) and
 `/proc/<pid>/status` (live session); upstream and rs numbers are from
 their READMEs, so treat cross-machine comparisons as approximate.
+The **wiseline-zig** column is the Zig 0.17 port of this architecture
+(same corpus, same query) — see its `src/BENCH.md` for the method.
 
-| Metric | wiseline | inshellisense (Node) | inshellisense-rs |
-|---|---|---|---|
-| `complete 'git ch'` one-shot | ~20 ms, 25 MB peak | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
-| `--version` startup | 1 ms, 4 MB peak | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
-| Live wrapped session | ~20 MB steady (engine built in background) | ~75 MB | ~21 MB peak |
-| Binary | 7.6 MB (3.9 MB is the spec bundle) | — | 6.2 MB |
-| Keystroke → render | deterministic, no GC pauses under load | V8 GC jitter | < 1 ms |
+| Metric | wiseline (Go) | wiseline-zig | inshellisense (Node) | inshellisense-rs |
+|---|---|---|---|---|
+| `complete 'git ch'` one-shot | 24.9 ms med, 24.5 MB peak | **22.2 ms med, 24.3 MB peak** (ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
+| `--version` startup | 1 ms, 4 MB peak | **1.9 MB peak** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
+| Live wrapped session | ~20 MB steady (engine in background) | (session layer in progress) | ~75 MB | ~21 MB peak |
+| Binary | 7.6 MB (3.9 MB is the spec bundle) | 9.4 MB (unstripped) | — | 6.2 MB |
+| Keystroke → render | deterministic, no GC pauses under load | deterministic | V8 GC jitter | < 1 ms |
+
+Both Go and Zig are dominated by the same zstd decompression window
+(data-shaped, not runtime-shaped); Zig ReleaseFast edges Go on median
+time and halves startup RSS. Method + numbers:
+`../wiseline-zig/src/BENCH.md`.
 
 ## Credits
 
