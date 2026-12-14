@@ -1,0 +1,485 @@
+//! Windows backend: ConPTY via CreatePseudoConsole.
+//!
+//! Only `kernel32.CreateProcessW` exists in std 0.17's
+//! `std.os.windows.kernel32`; every other Win32 function used here is
+//! declared below against the documented kernel32 ABI:
+//!   HANDLE = *anyopaque, HRESULT = i32, BOOL = enum(c_int) { FALSE = 0, _ },
+//!   DWORD = u32, WORD = u16, SIZE_T = usize, COORD = SHORT pair (i16 x2).
+
+const std = @import("std");
+const builtin = @import("builtin");
+const windows = std.os.windows;
+const kernel32 = std.os.windows.kernel32;
+
+const platform = @import("platform.zig");
+const Size = platform.Size;
+const ShellKind = platform.ShellKind;
+
+comptime {
+    if (builtin.os.tag != .windows) @compileError("windows.zig is the Windows backend");
+}
+
+// --- Win32 types (documented layouts) ---
+
+/// COORD is `SHORT X; SHORT Y` per the Win32 docs. Same 4 bytes as any other
+/// sane encoding of two 16-bit halves; SHORT is the documented type, so it
+/// wins over a packed-u16 pair for values near the sign boundary.
+const COORD = extern struct { X: i16, Y: i16 };
+const HPCON = windows.HANDLE;
+const HRESULT = i32; // std 0.17 has no windows.HRESULT; documented width is 32-bit
+const OVERLAPPED = opaque {};
+const PROC_THREAD_ATTRIBUTE_LIST = opaque {}; // opaque; sized via InitializeProcThreadAttributeList
+
+const SMALL_RECT = extern struct { Left: i16, Top: i16, Right: i16, Bottom: i16 };
+const CONSOLE_SCREEN_BUFFER_INFO = extern struct {
+    dwSize: COORD,
+    dwCursorPosition: COORD,
+    wAttributes: windows.WORD,
+    srWindow: SMALL_RECT,
+    dwMaximumWindowSize: COORD,
+};
+
+/// STARTUPINFOW with the attribute-list pointer appended (documented layout:
+/// STARTUPINFOW followed by `PVOID lpAttributeList`).
+const STARTUPINFOEXW = extern struct {
+    StartupInfo: windows.STARTUPINFOW,
+    lpAttributeList: ?*PROC_THREAD_ATTRIBUTE_LIST,
+};
+
+// --- kernel32 externs ---
+
+extern "kernel32" fn CreatePipe(
+    out_rd: *windows.HANDLE,
+    out_wr: *windows.HANDLE,
+    attrs: ?*windows.SECURITY_ATTRIBUTES,
+    size: windows.DWORD,
+) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn CreatePseudoConsole(
+    size: COORD,
+    input: windows.HANDLE,
+    output: windows.HANDLE,
+    flags: windows.DWORD,
+    out_hpcon: *HPCON,
+) callconv(.winapi) HRESULT;
+
+extern "kernel32" fn ResizePseudoConsole(hpc: HPCON, size: COORD) callconv(.winapi) HRESULT;
+extern "kernel32" fn ClosePseudoConsole(hpc: HPCON) callconv(.winapi) void;
+
+extern "kernel32" fn ReadFile(
+    handle: windows.HANDLE,
+    buf: [*]u8,
+    to_read: windows.DWORD,
+    out_read: *windows.DWORD,
+    overlapped: ?*OVERLAPPED,
+) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn WriteFile(
+    handle: windows.HANDLE,
+    buf: [*]const u8,
+    to_write: windows.DWORD,
+    out_written: *windows.DWORD,
+    overlapped: ?*OVERLAPPED,
+) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn CloseHandle(handle: windows.HANDLE) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn GetStdHandle(which: windows.DWORD) callconv(.winapi) ?windows.HANDLE;
+
+extern "kernel32" fn GetConsoleMode(handle: windows.HANDLE, out_mode: *windows.DWORD) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn SetConsoleMode(handle: windows.HANDLE, mode: windows.DWORD) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn GetConsoleScreenBufferInfo(handle: windows.HANDLE, out_info: *CONSOLE_SCREEN_BUFFER_INFO) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn SetConsoleScreenBufferSize(handle: windows.HANDLE, size: COORD) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn WaitForSingleObject(handle: windows.HANDLE, ms: windows.DWORD) callconv(.winapi) windows.DWORD;
+extern "kernel32" fn GetExitCodeProcess(handle: windows.HANDLE, out_code: *windows.DWORD) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn InitializeProcThreadAttributeList(
+    list: ?*PROC_THREAD_ATTRIBUTE_LIST,
+    count: windows.DWORD,
+    flags: windows.DWORD,
+    out_size: *windows.SIZE_T,
+) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn UpdateProcThreadAttribute(
+    list: *PROC_THREAD_ATTRIBUTE_LIST,
+    flags: windows.DWORD,
+    attribute: windows.DWORD_PTR,
+    value: *anyopaque,
+    size: windows.SIZE_T,
+    prev_value: ?*anyopaque,
+    out_returned: ?*anyopaque,
+) callconv(.winapi) windows.BOOL;
+
+extern "kernel32" fn DeleteProcThreadAttributeList(list: *PROC_THREAD_ATTRIBUTE_LIST) callconv(.winapi) void;
+
+extern "kernel32" fn GetFileAttributesW(path: [*:0]const u16) callconv(.winapi) windows.DWORD;
+
+const INVALID_FILE_ATTRIBUTES: windows.DWORD = 0xFFFFFFFF;
+
+const STD_INPUT_HANDLE: windows.DWORD = 0xFFFFFFF6; // (DWORD)(-10)
+const STD_OUTPUT_HANDLE: windows.DWORD = 0xFFFFFFF5; // (DWORD)(-11)
+const WAIT_OBJECT_0: windows.DWORD = 0;
+const INFINITE: windows.DWORD = 0xFFFFFFFF;
+/// PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE (docs: 0x00020016).
+const PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE: windows.DWORD_PTR = 0x00020016;
+
+// Console input mode flags (docs).
+const ENABLE_PROCESSED_INPUT: windows.DWORD = 0x0001;
+const ENABLE_LINE_INPUT: windows.DWORD = 0x0002;
+const ENABLE_ECHO_INPUT: windows.DWORD = 0x0004;
+const ENABLE_WINDOW_INPUT: windows.DWORD = 0x0008;
+const ENABLE_VIRTUAL_TERMINAL_INPUT: windows.DWORD = 0x0200;
+
+pub const SavedState = struct { input: windows.HANDLE, mode: windows.DWORD };
+
+pub const Terminal = struct {
+    pub const EnableError = error{ NoConsole, SetModeFailed };
+    pub const SizeError = error{ NoConsole, IoctlFailed };
+
+    /// Raw console input: VT sequences delivered verbatim, no line editing,
+    /// no echo, no signal processing. Mirrors the Go reference's
+    /// `xterm.MakeRaw` on the Windows input handle.
+    pub fn enableRaw() EnableError!SavedState {
+        const input = GetStdHandle(STD_INPUT_HANDLE) orelse return error.NoConsole;
+        var old: windows.DWORD = 0;
+        if (!GetConsoleMode(input, &old).toBool()) return error.NoConsole;
+        var raw = old;
+        raw &= ~@as(windows.DWORD, ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT);
+        raw |= ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_WINDOW_INPUT;
+        if (!SetConsoleMode(input, raw).toBool()) return error.SetModeFailed;
+        return .{ .input = input, .mode = old };
+    }
+
+    pub fn restore(saved: SavedState) void {
+        _ = SetConsoleMode(saved.input, saved.mode);
+    }
+
+    /// The visible window size of the real console.
+    pub fn getSize() SizeError!Size {
+        const out = GetStdHandle(STD_OUTPUT_HANDLE) orelse return error.NoConsole;
+        var info: CONSOLE_SCREEN_BUFFER_INFO = undefined;
+        if (!GetConsoleScreenBufferInfo(out, &info).toBool()) return error.NoConsole;
+        const cols: u16 = @intCast(@as(i32, info.srWindow.Right) - info.srWindow.Left + 1);
+        const rows: u16 = @intCast(@as(i32, info.srWindow.Bottom) - info.srWindow.Top + 1);
+        return .{ .rows = rows, .cols = cols };
+    }
+
+    /// Best effort: Windows apps cannot freely resize the user's console
+    /// window, so this resizes the screen buffer of the output console.
+    pub fn setSize(size: Size) SizeError!void {
+        const out = GetStdHandle(STD_OUTPUT_HANDLE) orelse return error.NoConsole;
+        if (!SetConsoleScreenBufferSize(out, .{
+            .X = @intCast(size.cols),
+            .Y = @intCast(size.rows),
+        }).toBool()) return error.IoctlFailed;
+    }
+};
+
+/// cmd.exe cannot source an init script and cannot escape `$P` inside its
+/// own prompt, so the markers ride in through the PROMPT environment
+/// variable. cmd's PROMPT syntax: `$E` = ESC, `$P` = path, `$G` = `>`, `\`
+/// is literal. OSC sequences are terminated with ST (ESC `\` = `$E\`) —
+/// cmd has no BEL escape, and the wiseline scanner (reference ansi.go)
+/// accepts BEL or ST. Sequence: PS, CWDRAW;$P (raw cwd payload), the plain
+/// `$P$G ` prompt, PE.
+const cmd_prompt_value = "$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G $E]6973;PE$E\\";
+const cmd_prompt_env_entry = "PROMPT=" ++ cmd_prompt_value;
+
+/// Composes the UTF-16 environment block for CreateProcessW
+/// (`KEY=VALUE\0` entries + final double NUL). Empty `env` inherits the
+/// parent, except cmd.exe always gets the PROMPT marker injection (unless
+/// the caller already supplied a PROMPT).
+fn buildEnvBlock(
+    allocator: std.mem.Allocator,
+    shell: ShellKind,
+    env: []const []const u8,
+) error{ OutOfMemory, InvalidUtf8 }!?[:0]u16 {
+    var prompt_seen = false;
+    for (env) |entry| {
+        if (entry.len >= 7 and std.ascii.eqlIgnoreCase(entry[0..7], "PROMPT=")) prompt_seen = true;
+    }
+    const need_prompt = shell == .cmd and !prompt_seen;
+    if (env.len == 0 and !need_prompt) return null; // inherit
+
+    var block: std.ArrayList(u16) = .empty;
+    errdefer block.deinit(allocator);
+
+    for (env) |entry| {
+        const entry16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, entry);
+        defer allocator.free(entry16);
+        try block.appendSlice(allocator, entry16); // includes the NUL
+    }
+    if (need_prompt) {
+        const entry16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, cmd_prompt_env_entry);
+        defer allocator.free(entry16);
+        try block.appendSlice(allocator, entry16);
+    }
+    try block.append(allocator, 0); // final NUL of the double-NUL terminator
+    return try block.toOwnedSliceSentinel(allocator, 0);
+}
+
+/// Builds the mutable NUL-terminated UTF-16 command line, quoting every
+/// argument with the classic CommandLineToArgvW rules (backslash runs and
+/// embedded quotes).
+fn buildCommandLine(allocator: std.mem.Allocator, argv: []const []const u8) error{ OutOfMemory, InvalidUtf8 }![:0]u16 {
+    var line: std.ArrayList(u16) = .empty;
+    errdefer line.deinit(allocator);
+    for (argv, 0..) |arg, i| {
+        if (i > 0) try line.append(allocator, ' ');
+        const arg16 = try std.unicode.utf8ToUtf16LeAlloc(allocator, arg);
+        defer allocator.free(arg16);
+        try line.append(allocator, '"');
+        var backslashes: usize = 0;
+        for (arg16) |ch| {
+            switch (ch) {
+                '\\' => backslashes += 1,
+                '"' => {
+                    try line.appendNTimes(allocator, '\\', backslashes * 2 + 1);
+                    backslashes = 0;
+                    try line.append(allocator, '"');
+                },
+                else => {
+                    try line.appendNTimes(allocator, '\\', backslashes);
+                    backslashes = 0;
+                    try line.append(allocator, ch);
+                },
+            }
+        }
+        try line.appendNTimes(allocator, '\\', backslashes * 2);
+        try line.append(allocator, '"');
+    }
+    return try line.toOwnedSliceSentinel(allocator, 0);
+}
+
+pub const Child = struct {
+    allocator: std.mem.Allocator,
+    hpcon: HPCON,
+    pipe_in: windows.HANDLE, // parent writes child stdin here
+    pipe_out: windows.HANDLE, // parent reads child stdout here
+    process: windows.HANDLE,
+    thread: windows.HANDLE,
+
+    pub const SpawnError = error{
+        NoArgv,
+        OutOfMemory,
+        InvalidUtf8,
+        PipeFailed,
+        PseudoConsoleFailed,
+        CreateProcessFailed,
+    };
+    pub const ReadError = error{ReadFailed};
+    pub const WriteError = error{WriteFailed};
+    pub const WaitError = error{WaitFailed};
+    pub const ResizeError = error{ResizeFailed};
+
+    pub fn spawn(
+        allocator: std.mem.Allocator,
+        shell: ShellKind,
+        argv: []const []const u8,
+        env: []const []const u8,
+        size: Size,
+    ) SpawnError!Child {
+        if (argv.len == 0) return error.NoArgv;
+
+        const app_w = try std.unicode.utf8ToUtf16LeAllocZ(allocator, argv[0]);
+        defer allocator.free(app_w);
+        const cmdline_w = try buildCommandLine(allocator, argv);
+        defer allocator.free(cmdline_w);
+        const env_block = try buildEnvBlock(allocator, shell, env);
+        defer if (env_block) |b| allocator.free(b);
+
+        var in_r: windows.HANDLE = undefined;
+        var in_w: windows.HANDLE = undefined;
+        var out_r: windows.HANDLE = undefined;
+        var out_w: windows.HANDLE = undefined;
+        if (!CreatePipe(&in_r, &in_w, null, 0).toBool()) return error.PipeFailed;
+        if (!CreatePipe(&out_r, &out_w, null, 0).toBool()) {
+            _ = CloseHandle(in_r);
+            _ = CloseHandle(in_w);
+            return error.PipeFailed;
+        }
+
+        var hpcon: HPCON = undefined;
+        const hr = CreatePseudoConsole(.{
+            .X = @intCast(size.cols),
+            .Y = @intCast(size.rows),
+        }, in_r, out_w, 0, &hpcon);
+        if (hr != 0) {
+            _ = CloseHandle(in_r);
+            _ = CloseHandle(in_w);
+            _ = CloseHandle(out_r);
+            _ = CloseHandle(out_w);
+            return error.PseudoConsoleFailed;
+        }
+        // conhost owns its own references to the child-side ends now.
+        _ = CloseHandle(in_r);
+        _ = CloseHandle(out_w);
+
+        // Attribute list carrying the pseudoconsole. Backed by usize words
+        // so the buffer meets the 8-byte alignment the list's fields need.
+        var attr_size: windows.SIZE_T = 0;
+        _ = InitializeProcThreadAttributeList(null, 1, 0, &attr_size); // FALSE, sets attr_size
+        const attr_buf = allocator.alloc(usize, attr_size / @sizeOf(usize) + 1) catch {
+            ClosePseudoConsole(hpcon);
+            _ = CloseHandle(in_w);
+            _ = CloseHandle(out_r);
+            return error.OutOfMemory;
+        };
+        const attr: *PROC_THREAD_ATTRIBUTE_LIST = @ptrCast(attr_buf.ptr);
+        if (!InitializeProcThreadAttributeList(attr, 1, 0, &attr_size).toBool()) {
+            allocator.free(attr_buf);
+            ClosePseudoConsole(hpcon);
+            _ = CloseHandle(in_w);
+            _ = CloseHandle(out_r);
+            return error.PseudoConsoleFailed;
+        }
+        var attr_ready = false;
+        errdefer if (attr_ready) DeleteProcThreadAttributeList(attr);
+        errdefer allocator.free(attr_buf);
+        errdefer {
+            ClosePseudoConsole(hpcon);
+            _ = CloseHandle(in_w);
+            _ = CloseHandle(out_r);
+        }
+        if (!UpdateProcThreadAttribute(
+            attr,
+            0,
+            PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+            hpcon,
+            @sizeOf(HPCON),
+            null,
+            null,
+        ).toBool()) return error.PseudoConsoleFailed;
+        attr_ready = true;
+
+        var siex: STARTUPINFOEXW = std.mem.zeroes(STARTUPINFOEXW);
+        siex.StartupInfo.cb = @sizeOf(STARTUPINFOEXW);
+        siex.lpAttributeList = attr;
+        var pi: windows.PROCESS.INFORMATION = undefined;
+
+        const ok = kernel32.CreateProcessW(
+            app_w.ptr,
+            cmdline_w.ptr,
+            null,
+            null,
+            windows.BOOL.FALSE, // the pseudoconsole attribute wires the child's stdio
+            .{ .extended_startupinfo_present = true, .create_unicode_environment = true },
+            if (env_block) |b| b.ptr else null,
+            null,
+            @ptrCast(&siex),
+            &pi,
+        );
+        if (!ok.toBool()) return error.CreateProcessFailed;
+
+        // The attribute list is consumed by CreateProcessW.
+        DeleteProcThreadAttributeList(attr);
+        allocator.free(attr_buf);
+
+        return .{
+            .allocator = allocator,
+            .hpcon = hpcon,
+            .pipe_in = in_w,
+            .pipe_out = out_r,
+            .process = pi.hProcess,
+            .thread = pi.hThread,
+        };
+    }
+
+    /// Reads one chunk of child output through the ConPTY pipes.
+    /// Synchronous ReadFile: 0 bytes = EOF (conhost closed after
+    /// ClosePseudoConsole).
+    pub fn read(self: *Child, buf: []u8) ReadError!usize {
+        if (buf.len == 0) return 0;
+        var got: windows.DWORD = 0;
+        const want: windows.DWORD = @intCast(@min(buf.len, 1 << 30));
+        if (!ReadFile(self.pipe_out, buf.ptr, want, &got, null).toBool()) return error.ReadFailed;
+        return got;
+    }
+
+    pub fn write(self: *Child, bytes: []const u8) WriteError!usize {
+        if (bytes.len == 0) return 0;
+        var wrote: windows.DWORD = 0;
+        const want: windows.DWORD = @intCast(@min(bytes.len, 1 << 30));
+        if (!WriteFile(self.pipe_in, bytes.ptr, want, &wrote, null).toBool()) return error.WriteFailed;
+        return wrote;
+    }
+
+    /// Blocks until the child exits and returns its (truncated) exit code.
+    pub fn wait(self: *Child) WaitError!u8 {
+        if (WaitForSingleObject(self.process, INFINITE) != WAIT_OBJECT_0) return error.WaitFailed;
+        var code: windows.DWORD = 0;
+        if (!GetExitCodeProcess(self.process, &code).toBool()) return error.WaitFailed;
+        return @truncate(code);
+    }
+
+    pub fn resize(self: *Child, size: Size) ResizeError!void {
+        const hr = ResizePseudoConsole(self.hpcon, .{
+            .X = @intCast(size.cols),
+            .Y = @intCast(size.rows),
+        });
+        if (hr != 0) return error.ResizeFailed;
+    }
+
+    /// Tears down the pseudoconsole (conhost closes, child sees EOF) and
+    /// every retained handle. Call after `wait` on the normal path.
+    pub fn close(self: *Child) void {
+        ClosePseudoConsole(self.hpcon);
+        _ = CloseHandle(self.pipe_in);
+        _ = CloseHandle(self.pipe_out);
+        _ = CloseHandle(self.thread);
+        _ = CloseHandle(self.process);
+    }
+};
+
+/// Locates Git for Windows' bash.exe in the standard install locations.
+/// C:\Windows\System32\bash.exe (the WSL launcher) is deliberately absent
+/// from the probe list — it must never be picked as "Git Bash".
+/// Returns a UTF-8 path owned by the allocator, or null when not found.
+pub fn findGitBash(allocator: std.mem.Allocator) error{OutOfMemory}!?[]u8 {
+    const fixed = [_][]const u8{
+        "C:\\Program Files\\Git\\bin\\bash.exe",
+        "C:\\Program Files (x86)\\Git\\bin\\bash.exe",
+    };
+    for (fixed) |path| {
+        if (fileExists(allocator, path)) return try allocator.dupe(u8, path);
+    }
+    const lad = getLocalAppData(allocator) orelse return null;
+    defer allocator.free(lad);
+    const path = try std.fmt.allocPrint(allocator, "{s}\\Programs\\Git\\bin\\bash.exe", .{lad});
+    defer allocator.free(path);
+    if (fileExists(allocator, path)) return try allocator.dupe(u8, path);
+    return null;
+}
+
+fn fileExists(allocator: std.mem.Allocator, path: []const u8) bool {
+    const path16 = std.unicode.utf8ToUtf16LeAllocZ(allocator, path) catch return false;
+    defer allocator.free(path16);
+    return GetFileAttributesW(path16.ptr) != INVALID_FILE_ATTRIBUTES;
+}
+
+/// LOCALAPPDATA from the PEB environment (std 0.17 has no getenv surface).
+fn getLocalAppData(allocator: std.mem.Allocator) ?[]u8 {
+    const env = windows.peb().ProcessParameters.Environment;
+    const needle = std.unicode.utf8ToUtf16LeStringLiteral("LOCALAPPDATA");
+    var i: usize = 0;
+    while (env[i] != 0) {
+        var end = i;
+        while (env[end] != 0) : (end += 1) {}
+        const entry = env[i..end];
+        if (entry.len > needle.len and windows.eqlIgnoreCaseWtf16(entry[0..needle.len], needle) and entry[needle.len] == '=') {
+            return std.unicode.utf16LeToUtf8Alloc(allocator, entry[needle.len + 1 ..]) catch null;
+        }
+        i = end + 1;
+    }
+    return null;
+}
+
+test "cmd PROMPT marker composition" {
+    // PS, CWDRAW;$P, plain $P$G, PE — each OSC terminated with ST ($E\).
+    try std.testing.expectEqualStrings(
+        "PROMPT=$E]6973;PS$E\\$E]6973;CWDRAW;$P$E\\$P$G $E]6973;PE$E\\",
+        cmd_prompt_env_entry,
+    );
+}
