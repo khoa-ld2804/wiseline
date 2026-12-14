@@ -3,9 +3,11 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -208,7 +210,48 @@ func (c *Config) UIMode() render.Mode {
 }
 
 // Active returns whether a wrapped session is live (re-entry guard).
+//
+// KEY: env vars alone lie. `exec bash` inherits WISTERM=1 from a dead
+// wrapper, producing shells that LOOK wrapped but aren't. The real test:
+// the environment says wiseline AND a `wis` process is still our ancestor.
 func Active() bool {
 	on := func(v string) bool { return v != "" && v != "0" && v != "false" }
-	return on(os.Getenv("WISTERM")) || on(os.Getenv("WISELINE"))
+	if !on(os.Getenv("WISTERM")) && !on(os.Getenv("WISELINE")) {
+		return false
+	}
+	return hasWisAncestor()
+}
+
+// hasWisAncestor walks a few /proc parents looking for a wis process.
+func hasWisAncestor() bool {
+	p := os.Getppid()
+	for range 6 {
+		if p <= 1 {
+			return false
+		}
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p))
+		if err != nil {
+			return false
+		}
+		if bytes.Contains(b, []byte("wis")) {
+			return true
+		}
+		// next ancestor
+		st, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", p))
+		if err != nil {
+			return false
+		}
+		// stat: pid (comm) state ppid ... — find ppid after the closing paren
+		part := st[strings.LastIndexByte(string(st), ')')+2:]
+		fields := strings.Fields(string(part))
+		if len(fields) < 2 {
+			return false
+		}
+		pp, err := strconv.Atoi(fields[1])
+		if err != nil {
+			return false
+		}
+		p = pp
+	}
+	return false
 }
