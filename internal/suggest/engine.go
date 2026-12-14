@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/natural-cupcake6472/wiseline/internal/gen"
-	"github.com/natural-cupcake6472/wiseline/internal/history"
-	"github.com/natural-cupcake6472/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/gen"
+	"github.com/khoa-ld2804/wiseline/internal/history"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
 )
 
 // maxSuggestionsPerRequest caps candidates sent to the UI per keystroke; a

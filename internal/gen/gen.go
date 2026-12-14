@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/natural-cupcake6472/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
 )
 
 // MAX generator output accepted from one script (over the cap → discarded).

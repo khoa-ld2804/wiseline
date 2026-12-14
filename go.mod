@@ -1,4 +1,4 @@
-module github.com/natural-cupcake6472/wiseline
+module github.com/khoa-ld2804/wiseline
 
 go 1.27.5
 

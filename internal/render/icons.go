@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/natural-cupcake6472/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
 )
 
 func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }

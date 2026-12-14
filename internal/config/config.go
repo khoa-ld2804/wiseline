@@ -12,7 +12,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/natural-cupcake6472/wiseline/internal/render"
+	"github.com/khoa-ld2804/wiseline/internal/render"
 )
 
 // KeyBinding is one configurable UI key.

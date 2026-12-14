@@ -21,12 +21,12 @@ import (
 	"github.com/creack/pty"
 	xterm "golang.org/x/term"
 
-	"github.com/natural-cupcake6472/wiseline/internal/config"
-	"github.com/natural-cupcake6472/wiseline/internal/history"
-	"github.com/natural-cupcake6472/wiseline/internal/render"
-	"github.com/natural-cupcake6472/wiseline/internal/spec"
-	"github.com/natural-cupcake6472/wiseline/internal/suggest"
-	"github.com/natural-cupcake6472/wiseline/internal/term"
+	"github.com/khoa-ld2804/wiseline/internal/config"
+	"github.com/khoa-ld2804/wiseline/internal/history"
+	"github.com/khoa-ld2804/wiseline/internal/render"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/suggest"
+	"github.com/khoa-ld2804/wiseline/internal/term"
 )
 
 //go:embed scripts/shellIntegration.bash scripts/shellIntegration.zsh scripts/shellIntegration.fish

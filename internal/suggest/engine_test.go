@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/natural-cupcake6472/wiseline/internal/history"
-	"github.com/natural-cupcake6472/wiseline/internal/spec"
+	"github.com/khoa-ld2804/wiseline/internal/history"
+	"github.com/khoa-ld2804/wiseline/internal/spec"
 )
 
 func newEngine(t *testing.T) *Engine {

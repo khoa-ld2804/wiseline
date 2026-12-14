@@ -10,7 +10,7 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/natural-cupcake6472/wiseline/internal/config"
+	"github.com/khoa-ld2804/wiseline/internal/config"
 )
 
 // End-to-end wrapped-bash test: a real PTY, a real bash, real keystrokes.
