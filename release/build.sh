@@ -12,8 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Container runtime: docker if present, else podman. Their CLI surface is
-# identical for everything this script uses.
+# identical for everything this script uses. The build runs as the
+# calling user's uid: rootful docker would otherwise leave root-owned
+# artifacts (chmod +x fails); rootless podman maps the uid 1:1 anyway.
 RUNTIME="$(command -v docker || command -v podman)"
+UID_MAP=(--user "$(id -u):$(id -g)")
 
 ZIG_DIR="${ZIG_DIR:-$HOME/.local/lib/zig-0.17.1}"
 VERSION="$(grep -o '0\.1\.0[^\"]*' src/main.zig | head -1)"
@@ -47,6 +50,9 @@ for entry in "${TARGETS[@]}"; do
   "$RUNTIME" run --rm \
     -v "$PWD:/src:Z" \
     -w /src \
+    -e HOME=/tmp \
+    -e ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global \
+    "${UID_MAP[@]}" \
     "$IMAGE" \
     zig build-exe -OReleaseFast -lc \
       -femit-bin="dist/wiseline-zig_${VERSION}_${artifact}${ext}" \
