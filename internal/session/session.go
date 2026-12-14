@@ -57,15 +57,16 @@ type Session struct {
 	oldState *xterm.State
 
 	// suggestion plumbing
-	reqMu     sync.Mutex
-	reqSeq    int64
-	pending   string // typed text the latest in-flight request was for
-	resCh     chan suggestResponse
-	ranked    []spec.Suggestion
-	activeIdx int
-	ghostTail string
-	argHint   *string
-	histRev   int64
+	reqMu       sync.Mutex
+	reqSeq      int64
+	pending     string // typed text the latest in-flight request was for
+	resCh       chan suggestResponse
+	engineReady chan *suggest.Engine
+	ranked      []spec.Suggestion
+	activeIdx   int
+	ghostTail   string
+	argHint     *string
+	histRev     int64
 
 	popup      popupMode
 	submitting bool
@@ -86,11 +87,16 @@ type editState struct {
 }
 
 // Run executes one wrapped session; it returns the child's exit code.
+//
+// KEY: the shell spawns FIRST and the engine (spec index + history +
+// usage log, ~7-10 ms) builds in the background — time-to-prompt never
+// waits on completion data. Until the engine publishes, keystrokes pass
+// through and maybeRequest simply does nothing.
 func Run(cfg *config.Config, shell history.Shell) int {
 	s := &Session{
-		cfg:    cfg,
-		shell:  shell,
-		engine: buildEngine(shell),
+		cfg:         cfg,
+		shell:       shell,
+		engineReady: make(chan *suggest.Engine, 1),
 	}
 	return s.run()
 }
@@ -101,12 +107,14 @@ func buildEngine(shell history.Shell) *suggest.Engine {
 		fmt.Fprintf(os.Stderr, "wis: spec bundle failed: %v\n", err)
 	}
 	usage := history.NewStore(shell, usageLogPath())
-	s := &suggest.Engine{
+	// Warm the two most common specs so the first keystroke is free.
+	_ = reg.GetSpec("git")
+	_ = reg.GetSpec("ls")
+	return &suggest.Engine{
 		Registry: reg,
 		History:  usage,
 		Shell:    shell,
 	}
-	return s
 }
 
 func usageLogPath() string {
@@ -208,14 +216,17 @@ func (s *Session) run() int {
 		BoxBorderStyle:   s.cfg.BoxBorderStyle,
 		ActiveBackground: s.cfg.ActiveBackground,
 	})
-	s.usage = s.engine.History
-	s.histRev = s.usage.Revision()
 	s.resCh = make(chan suggestResponse, 8)
 
 	if err := s.spawnChild(height, width); err != nil {
 		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
 		return 1
 	}
+
+	// KEY: completion data (spec index + history + usage log) builds in the
+	// background — the shell is already up and the prompt is visible while
+	// this runs. The engineReady case below publishes it into the loop.
+	go func() { s.engineReady <- buildEngine(s.shell) }()
 
 	raw, err := xterm.MakeRaw(fd)
 	if err == nil {
@@ -272,7 +283,6 @@ func (s *Session) run() int {
 	}()
 
 	resCh := s.resCh
-	go s.loadEngineAsync()
 
 	exit := -1
 	for {
@@ -307,6 +317,12 @@ func (s *Session) run() int {
 			}
 		case res := <-resCh:
 			s.applyResponse(res)
+		case eng := <-s.engineReady:
+			// Engine published from the background builder; from here on
+			// completion is available.
+			s.engine = eng
+			s.usage = eng.History
+			s.histRev = s.usage.Revision()
 		}
 		// suggestion work first so its UI bytes flush in the same write.
 		s.maybeRequest()
@@ -358,14 +374,6 @@ func (s *Session) writeBuf() {
 
 func (s *Session) writeNow(b string) {
 	_, _ = s.stdout.WriteString(b)
-}
-
-// loadEngineAsync warms the registry on a background goroutine so the
-// prompt appears immediately while specs load.
-func (s *Session) loadEngineAsync() {
-	// Force a couple of common lookups so the first keystroke is warm.
-	_ = s.engine.Registry.GetSpec("git")
-	_ = s.engine.Registry.GetSpec("ls")
 }
 
 // handlePTY processes one output chunk from the wrapped shell.
@@ -664,6 +672,9 @@ func (s *Session) engineFlavor() spec.ShellFlavor {
 
 // maybeRequest schedules completion work when the tracked line changed.
 func (s *Session) maybeRequest() {
+	if s.engine == nil { // engine still building in the background
+		return
+	}
 	if s.tracker.TerminalAppActive() || !s.tracker.HasPromptAnchor() {
 		return
 	}
