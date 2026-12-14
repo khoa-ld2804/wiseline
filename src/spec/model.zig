@@ -41,7 +41,7 @@ pub const SuggestionType = enum {
 };
 
 pub const Suggestion = struct {
-    name: []const u8,
+    name: []const u8 = "",
     all_names: []const []const u8 = &.{},
     display_name: ?[]const u8 = null,
     insert_value: ?[]const u8 = null,

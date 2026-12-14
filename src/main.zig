@@ -2,7 +2,7 @@
 //! Simple text output first; JSON `complete` output comes later.
 
 const std = @import("std");
-const bundle = @import("spec/bundle.zig");
+const wisc_registry = @import("spec/wisc_registry.zig");
 const suggest = @import("suggest.zig");
 
 const version = "0.1.0-alpha.1";
@@ -74,7 +74,7 @@ fn cmdComplete(alloc: std.mem.Allocator, args: []const []const u8) u8 {
         eprint("wis-zig: complete needs a command line, e.g. wis-zig complete 'git ch'\n");
         return 2;
     }
-    var reg = bundle.Registry.init(alloc) catch {
+    var reg = wisc_registry.Registry.init(alloc) catch {
         eprint("wis-zig: bundle load failed\n");
         return 1;
     };
@@ -97,7 +97,7 @@ fn cmdComplete(alloc: std.mem.Allocator, args: []const []const u8) u8 {
 }
 
 fn cmdSpecsList(alloc: std.mem.Allocator, args: []const []const u8) u8 {
-    var reg = bundle.Registry.init(alloc) catch {
+    var reg = wisc_registry.Registry.init(alloc) catch {
         eprint("wis-zig: bundle load failed\n");
         return 1;
     };

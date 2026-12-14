@@ -24,9 +24,9 @@ pub const RegistryI = struct {
     }
 };
 
-/// Adapter for the bundle registry.
-pub fn registryFrom(reg: *bundle.Registry) RegistryI {
-    const Ctx = bundle.Registry;
+/// Adapter for any registry with a matching getSpec surface (bundle or wisc).
+pub fn registryFrom(reg: anytype) RegistryI {
+    const Ctx = @typeInfo(@TypeOf(reg)).pointer.child;
     return .{
         .ctx = reg,
         .getSpecFn = struct {

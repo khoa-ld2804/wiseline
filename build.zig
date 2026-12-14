@@ -22,6 +22,21 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(exe);
 
+    // corpus-compiler: rebuilds src/spec/corpus/wisc.bin from the vendored
+    // ISHBNDL1 bundle. Build-time only — the runtime binary never links zstd.
+    const cc_mod = b.createModule(.{
+        .root_source_file = b.path("src/corpus_compiler.zig"),
+        .target = target,
+        .optimize = .Debug,
+        .link_libc = true,
+    });
+    const cc = b.addExecutable(.{
+        .name = "corpus-compiler",
+        .root_module = cc_mod,
+    });
+    const cc_step = b.step("corpus-compiler", "Build the wisc corpus compiler");
+    cc_step.dependOn(&b.addInstallArtifact(cc, .{}).step);
+
     const tests = b.addTest(.{
         .root_module = mod,
     });

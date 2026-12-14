@@ -1,42 +1,58 @@
 # wiseline-zig — benchmarks
 
-Measured on the NUC (Fedora 45, x86_64), cold process per run.
-**Method matters:** these numbers are medians of 15 fork+exec runs timed
-with a microsecond clock (python `perf_counter` around `subprocess.run`),
-peak RSS via `/usr/bin/time -v`. The first version of this file quoted
-"20–30 ms" from a 10 ms-grain shell clock — that was not a measurement,
-and it inverted the result. Cold-process medians are the only honest way
-to compare millisecond-scale CLIs.
+Measured on the NUC (Fedora 45, x86_64), cold process per run,
+medians of 15 fork+exec runs (`perf_counter`), peak RSS via
+`/usr/bin/time -v`. Millisecond-scale CLIs deserve microsecond clocks.
 
-## Go (wiseline) vs Zig (wiseline-zig), same corpus, same query
+## The corpus story in one table
 
-| Metric | Go 1.27.5 | Zig 0.17.1 ReleaseFast | Zig ReleaseSafe |
+`complete 'git ch' --text` — same corpus, same query, three designs:
+
+| Design | median | peak RSS | binary |
 |---|---|---|---|
-| `complete 'git ch'` median | 24.9 ms (min 20.4) | **22.2 ms (min 21.5)** | 25.0 ms |
-| `complete 'git ch'` peak RSS | 24.5–24.7 MB | **24.3 MB** | 25.4 MB |
-| `--version` startup peak RSS | 4.0 MB | **1.9 MB** | 2.0 MB |
-| binary size | 7.6 MB (stripped) | 9.4 MB (unstripped) | 8.9 MB |
+| Go: ISHBNDL1 zstd frames + JSON parse | 23.9 ms | 24.5 MB | 7.6 MB |
+| Zig: same zstd-frame design (ReleaseFast) | 22.2 ms | 24.3 MB | 8.9 MB |
+| **Zig: WISC — per-spec flate blobs + binary records** | **10.2 ms** | **3.8 MB** | 8.6 MB |
 
-ReleaseFast is the default for `-Drelease=true` since both the Go
-reference and this binary ship without runtime checks — ReleaseSafe
-trades ~1 MB and ~3 ms for bounds checking if you want it.
+`--version` startup: 2.0 MB (WISC) vs 4.0 MB (Go).
 
-## What the numbers actually say
+## Why the frame design was 6.4× worse — and it was not the language
 
-Both runtimes are dominated by the same data, not the same language:
-decompressing one spec frame needs a buffer >= `window_len +
-block_size_max` (8 MiB + 128 KiB with the std default) plus the
-decompressed frame. That is ~20 MB of corpus-shaped memory before
-either runtime contributes its baseline. At this heap size Go's GC
-headroom barely applies — the "GC makes Go fat" narrative does not
-materialize, and the fight is decided by the decoder and startup path,
-where Zig wins: faster median, half the startup RSS.
+The inherited ISHBNDL1 layout packs ~150 specs per ~8 MiB zstd frame.
+Serving ONE spec (git = a few hundred KB) forced an 8 MiB decompression
+plus a JSON re-parse into fresh allocations. That ~20 MB of
+corpus-shaped cost swamped every runtime difference between Go and Zig —
+which is why the first bench round showed the two languages neck and
+neck and "GC makes Go fat" never materialized.
 
-## Where more is available
+WISC (wiseline compact corpus) fixes the granularity, not the codec:
 
-- the zstd window default is the single biggest memory lever — read
-  each frame's declared window and size the scratch buffer exactly
-  instead of the 8 MiB default (one function in `bundle.zig`)
-- strip the release binary (`-fstrip`) for size parity with Go
-- std.compress.zstd is young; a tuned decoder closes the remaining
-  decompression-time share of the 22 ms
+- **one spec = one zlib (flate) blob**, ~50 KB, 64 KiB scratch window —
+  a lookup decompresses exactly the spec it needs, nothing else
+- **binary records, no JSON at runtime**: the corpus-compiler (build
+  time) serializes each spec once; the runtime hand-decodes it into the
+  model with zero parsing machinery
+- **big binary, lazy memory**: the corpus rides in the data section and
+  the OS demand-pages it — only the pages a lookup touches reach RAM
+
+The build-time tool (`zig build corpus-compiler`) is the only place the
+8 MiB zstd cost is ever paid, and it pays it once for all 1470 specs.
+
+Encoder and decoder live in the same file (`spec/wisc.zig`) with a
+round-trip test, so the pair cannot drift silently. (They drifted once —
+a presence-byte vs raw-string mismatch, found via differential tests —
+which is why they are co-located now.)
+
+Also caught and fixed on the way: alias entries that stomp primaries
+(`gcloud/docker` claimed the alias `docker`, which had to lose to the
+real docker primary — primaries win, in both the compiler and the
+reader).
+
+## Remaining levers
+
+- decode directly into the spec's blob pages (zero-copy views) — the
+  decoder already allocates from an arena; views would cut the 3.8 MB
+  further
+- strip the release binary (`-fstrip`) for size
+- the O(n²) index grouping at startup is fine at n=1470 (~4k iterations)
+  but should become a single pass if the corpus grows

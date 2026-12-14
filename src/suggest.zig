@@ -8,7 +8,7 @@ const model = @import("spec/model.zig");
 const parser = @import("spec/parser.zig");
 const filter = @import("spec/filter.zig");
 const resolver = @import("spec/resolver.zig");
-const bundle = @import("spec/bundle.zig");
+const wisc_registry = @import("spec/wisc_registry.zig");
 
 /// Caps candidates sent to the UI per keystroke.
 const max_suggestions_per_request = 5000;
@@ -20,7 +20,7 @@ pub const Completion = struct {
 };
 
 pub const Engine = struct {
-    registry: *bundle.Registry,
+    registry: *wisc_registry.Registry,
 
     /// Computes suggestions for a command line.
     ///
@@ -253,7 +253,7 @@ test "git ch top suggestion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(std.testing.allocator);
+    var reg = try wisc_registry.Registry.init(std.testing.allocator);
     defer reg.deinit();
     const e = Engine{ .registry = &reg };
     const c = try e.completion(a, "git ch");
@@ -266,7 +266,7 @@ test "git trailing space ranks subcommands then options" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(std.testing.allocator);
+    var reg = try wisc_registry.Registry.init(std.testing.allocator);
     defer reg.deinit();
     const e = Engine{ .registry = &reg };
     const c = try e.completion(a, "git ");
@@ -280,7 +280,7 @@ test "first word completion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(std.testing.allocator);
+    var reg = try wisc_registry.Registry.init(std.testing.allocator);
     defer reg.deinit();
     const e = Engine{ .registry = &reg };
     const c = try e.completion(a, "gi");
