@@ -11,14 +11,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	xterm "golang.org/x/term"
 
 	"github.com/khoa-ld2804/wiseline/internal/config"
@@ -29,7 +27,7 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/term"
 )
 
-//go:embed scripts/shellIntegration.bash scripts/shellIntegration.zsh scripts/shellIntegration.fish
+//go:embed scripts/shellIntegration.bash scripts/shellIntegration.zsh scripts/shellIntegration.fish scripts/shellIntegration.ps1
 var scriptsFS embed.FS
 
 // UI state machine for the popup.
@@ -51,7 +49,7 @@ type Session struct {
 	engine   *suggest.Engine
 	usage    *history.Store
 
-	pty      *os.File
+	pty      io.ReadWriteCloser
 	child    *exec.Cmd
 	stdout   *os.File
 	oldState *xterm.State
@@ -134,7 +132,7 @@ func scriptsDir() string {
 		dir = os.TempDir()
 	}
 	root := filepath.Join(dir, "wiseline")
-	for _, name := range []string{"shellIntegration.bash", "shellIntegration.zsh", "shellIntegration.fish"} {
+	for _, name := range []string{"shellIntegration.bash", "shellIntegration.zsh", "shellIntegration.fish", "shellIntegration.ps1"} {
 		data, err := scriptsFS.ReadFile("scripts/" + name)
 		if err != nil {
 			continue
@@ -149,23 +147,46 @@ func scriptsDir() string {
 func (s *Session) spawnChild(rows, cols int) error {
 	scripts := scriptsDir()
 	bin, err := exec.LookPath(string(s.shell))
+	if err != nil && runtime.GOOS == "windows" {
+		// Git Bash and PowerShell often live off-PATH; try the usual
+		// suspects before giving up.
+		switch s.shell {
+		case history.Bash:
+			for _, p := range []string{
+				`C:\Program Files\Git\bin\bash.exe`,
+				`C:\Program Files (x86)\Git\bin\bash.exe`,
+			} {
+				if _, statErr := os.Stat(p); statErr == nil {
+					bin, err = p, nil
+					break
+				}
+			}
+		case history.Pwsh:
+			bin, err = exec.LookPath("powershell")
+		}
+	}
 	if err != nil {
-		return fmt.Errorf("shell not found on PATH: %s", s.shell)
+		return fmt.Errorf("shell not found: %s", s.shell)
 	}
 
 	var argv []string
 	switch s.shell {
 	case history.Bash:
-		argv = []string{bin, "--init-file", filepath.Join(scripts, "shellIntegration.bash")}
+		// ToSlash: Git Bash (msys) handles C:/ style paths, not C:\ style.
+		argv = []string{bin, "--init-file", filepath.ToSlash(filepath.Join(scripts, "shellIntegration.bash"))}
 	case history.Zsh:
 		argv = []string{bin}
 	case history.Fish:
 		argv = []string{bin, "--init-command", fmt.Sprintf("source '%s'", filepath.Join(scripts, "shellIntegration.fish"))}
+	case history.Pwsh:
+		argv = []string{bin, "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass",
+			"-Command", fmt.Sprintf(". '%s'", filepath.ToSlash(filepath.Join(scripts, "shellIntegration.ps1")))}
 	default:
 		argv = []string{bin, "--interactive"}
 	}
 
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Args = argv
 	cmd.Env = append(os.Environ(),
 		"WISTERM=1",
 		"WISELINE=1",
@@ -188,8 +209,7 @@ func (s *Session) spawnChild(rows, cols int) error {
 		cmd.Env = append(cmd.Env, "USER_ZDOTDIR="+userZdot, "ZDOTDIR="+dotdir)
 	}
 
-	winsize := &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)}
-	f, err := pty.StartWithSize(cmd, winsize)
+	f, err := startPTY(cmd, rows, cols)
 	if err != nil {
 		return err
 	}
@@ -243,15 +263,14 @@ func (s *Session) run() int {
 	// clear stale output so cursor-relative draws stay honest
 	s.writeNow("\x1b[2J\x1b[3J\x1b[H")
 
-	// resize passthrough
-	winch := make(chan os.Signal, 1)
-	signal.Notify(winch, syscall.SIGWINCH)
-	defer signal.Stop(winch)
+	// resize passthrough (SIGWINCH on POSIX, console poll on Windows)
+	winch, stopResize := resizeSignal()
+	defer stopResize()
 
 	exitCh := make(chan int, 1)
 	go func() {
 		_ = s.child.Wait()
-		exitCh <- exitCode(s.child)
+		exitCh <- exitCodeOf(s.child)
 	}()
 
 	ptys := make(chan []byte, 64)
@@ -299,7 +318,7 @@ func (s *Session) run() int {
 			s.drain()
 		case <-winch:
 			w, h, _ := xterm.GetSize(fd)
-			_ = pty.Setsize(s.pty, &pty.Winsize{Rows: uint16(h), Cols: uint16(w)})
+			_ = resizePTY(s.pty, h, w)
 			s.tracker.Resize(h, w)
 			s.renderer.Clear(&s.outBuf)
 			s.writeBuf()
@@ -342,35 +361,6 @@ func (s *Session) run() int {
 			return exit
 		}
 	}
-}
-
-func exitCode(cmd *exec.Cmd) int {
-	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
-		if ws.Exited() {
-			return ws.ExitStatus()
-		}
-		if ws.Signaled() {
-			return 128 + int(ws.Signal())
-		}
-	}
-	return 0
-}
-
-func (s *Session) drain() {
-	deadline := time.Now().Add(300 * time.Millisecond)
-	buf := make([]byte, 4096)
-	for time.Now().Before(deadline) {
-		_ = s.pty.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
-		n, err := s.pty.Read(buf)
-		if n > 0 {
-			s.handlePTY(buf[:n])
-			s.writeBuf()
-		}
-		if err != nil {
-			return
-		}
-	}
-	_ = s.pty.SetReadDeadline(time.Time{})
 }
 
 func (s *Session) writeBuf() {

@@ -264,6 +264,13 @@ func candidates(shell Shell) []string {
 	switch shell {
 	case Zsh:
 		out = append(out, filepath.Join(home, ".zsh_history"))
+	case Pwsh, Powershell:
+		// PSReadLine writes plain-line history here (both pwsh 7 and
+		// Windows PowerShell 5.1); parseBash handles the format.
+		if cfg, err := os.UserConfigDir(); err == nil {
+			out = append(out, filepath.Join(cfg,
+				"Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt"))
+		}
 	case Fish:
 		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
 			out = append(out, filepath.Join(xdg, "fish", "fish_history"))

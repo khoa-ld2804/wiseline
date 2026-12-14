@@ -7,9 +7,6 @@
 #
 # Usage: ./release/build.sh          (from the repo root)
 # Output: dist/wis_<ver>_<target>, dist/sha256sums.txt
-#
-# Windows is absent on purpose: the interactive session layer is
-# POSIX-only (SIGWINCH, PTY) — it will ship when the ConPTY port lands.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,6 +19,7 @@ IMAGE="docker.io/library/golang:1.27-alpine"
 
 TARGETS=(
   "linux  amd64  linux-amd64"
+  "windows amd64 windows-amd64"
   "darwin amd64  darwin-amd64"
   "darwin arm64  darwin-arm64"
 )
@@ -32,6 +30,8 @@ rm -f dist/wis_* dist/sha256sums.txt
 for entry in "${TARGETS[@]}"; do
   set -- $entry
   goos="$1"; goarch="$2"; artifact="$3"
+  ext=""
+  [[ "$goos" == "windows" ]] && ext=".exe"
 
   echo "==> $goos/$goarch (artifact: $artifact)"
   "$RUNTIME" run --rm \
@@ -42,9 +42,9 @@ for entry in "${TARGETS[@]}"; do
     -e CGO_ENABLED=0 \
     "$IMAGE" \
     go build -trimpath -ldflags "-s -w" -mod=vendor \
-      -o "dist/wis_${VERSION}_${artifact}" ./cmd/wis
+      -o "dist/wis_${VERSION}_${artifact}${ext}" ./cmd/wis
 
-  chmod +x "dist/wis_${VERSION}_${artifact}"
+  chmod +x "dist/wis_${VERSION}_${artifact}${ext}"
 done
 
 cd dist

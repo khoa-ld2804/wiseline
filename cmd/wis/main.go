@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/khoa-ld2804/wiseline/internal/config"
@@ -19,14 +20,14 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/suggest"
 )
 
-const version = "0.1.0-alpha.1"
+const version = "0.1.0-alpha.2"
 
 func usage() string {
 	return strings.TrimSpace(`
 wis — IDE-style shell autocomplete (no Node runtime)
 
 Usage:
-  wis start [--shell bash|zsh|fish] [--ui ghost|popup|hybrid]  wrap a shell session
+  wis start [--shell bash|zsh|fish|pwsh] [--ui ghost|popup|hybrid]  wrap a shell session
   wis init <shell> [--install-rc]                             print / install the rc snippet
   wis complete '<line>' [--text] [--cwd DIR] [--shell SHELL]  offline completion query
   wis specs list [--plain]                                   list bundled spec names
@@ -100,9 +101,12 @@ func detectShell() history.Shell {
 	if sh := os.Getenv("SHELL"); sh != "" {
 		base := strings.TrimSuffix(filepath.Base(sh), ".exe")
 		switch history.Shell(base) {
-		case history.Bash, history.Zsh, history.Fish:
+		case history.Bash, history.Zsh, history.Fish, history.Pwsh:
 			return history.Shell(base)
 		}
+	}
+	if runtime.GOOS == "windows" {
+		return history.Pwsh
 	}
 	return history.Bash
 }
@@ -115,6 +119,8 @@ func parseShell(name string) history.Shell {
 		return history.Zsh
 	case "fish":
 		return history.Fish
+	case "pwsh", "powershell":
+		return history.Pwsh
 	case "":
 		return detectShell()
 	default:
