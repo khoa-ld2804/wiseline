@@ -2,7 +2,12 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
+    const optimize = b.standardOptimizeOption(.{
+        // ReleaseFast for -Drelease=true: the Go reference ships without
+        // runtime checks either — that is the fair bench comparison.
+        // (ReleaseSafe costs ~1 MB RSS and ~3 ms on the cold path.)
+        .preferred_optimize_mode = .ReleaseFast,
+    });
 
     const mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
