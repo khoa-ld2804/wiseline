@@ -234,7 +234,13 @@ pub const Child = struct {
 
     pub fn resize(self: *Child, size: Size) ResizeError!void {
         var ws: posix.winsize = .{ .row = size.rows, .col = size.cols, .xpixel = 0, .ypixel = 0 };
-        if (ioctl(self.master, @as(c_ulong, posix.T.IOCSWINSZ), @intFromPtr(&ws)) != 0) return error.IoctlFailed;
+        // posix.T.IOCSWINSZ exists on Linux only; darwin/BSD use the
+        // classic TIOCSWINSZ request number (0x80087468).
+        const tiocswinsz: c_ulong = if (builtin.os.tag.isDarwin())
+            0x80087468
+        else
+            @intCast(posix.T.IOCSWINSZ);
+        if (ioctl(self.master, tiocswinsz, @intFromPtr(&ws)) != 0) return error.IoctlFailed;
     }
 
     /// Closes the PTY master and frees spawn allocations. Reaping happens in
