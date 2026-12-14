@@ -12,8 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Container runtime: docker if present, else podman. Their CLI surface is
-# identical for everything this script uses.
+# identical for everything this script uses. The build runs as the
+# calling user's uid: rootful docker would otherwise leave root-owned
+# artifacts (chmod +x fails); rootless podman maps the uid 1:1 anyway.
 RUNTIME="$(command -v docker || command -v podman)"
+UID_MAP=(--user "$(id -u):$(id -g)")
 VERSION="$(grep -o '0\.1\.0[^"]*' cmd/wis/main.go | head -1)"
 IMAGE="docker.io/library/golang:1.27-alpine"
 
@@ -40,6 +43,9 @@ for entry in "${TARGETS[@]}"; do
     -e GOOS="$goos" \
     -e GOARCH="$goarch" \
     -e CGO_ENABLED=0 \
+    -e HOME=/tmp \
+    -e GOCACHE=/tmp/gocache \
+    "${UID_MAP[@]}" \
     "$IMAGE" \
     go build -trimpath -ldflags "-s -w" -mod=vendor \
       -o "dist/wiseline-go_${VERSION}_${artifact}${ext}" ./cmd/wis
