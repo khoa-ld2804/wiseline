@@ -20,12 +20,12 @@ IMAGE="docker.io/library/golang:1.27-alpine"
 TARGETS=(
   "linux  amd64  linux-amd64"
   "windows amd64 windows-amd64"
-  "darwin amd64  darwin-amd64"
-  "darwin arm64  darwin-arm64"
+  "darwin amd64  macos-amd64"
+  "darwin arm64  macos-arm64"
 )
 
 mkdir -p dist
-rm -f dist/wis_* dist/sha256sums.txt
+rm -f dist/wiseline-go_* dist/sha256sums.txt
 
 for entry in "${TARGETS[@]}"; do
   set -- $entry
@@ -42,12 +42,12 @@ for entry in "${TARGETS[@]}"; do
     -e CGO_ENABLED=0 \
     "$IMAGE" \
     go build -trimpath -ldflags "-s -w" -mod=vendor \
-      -o "dist/wis_${VERSION}_${artifact}${ext}" ./cmd/wis
+      -o "dist/wiseline-go_${VERSION}_${artifact}${ext}" ./cmd/wis
 
-  chmod +x "dist/wis_${VERSION}_${artifact}${ext}"
+  chmod +x "dist/wiseline-go_${VERSION}_${artifact}${ext}"
 done
 
 cd dist
-sha256sum wis_* > sha256sums.txt
+sha256sum wiseline-go_* > sha256sums.txt
 echo "==> artifacts:"
 ls -la
