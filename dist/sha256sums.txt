@@ -1,4 +1,4 @@
-31e892c2cf541d44a53840161a7c03356d37a6b48e32608c2c22b089e76fe14a  wiseline-go_0.1.0-alpha.2_linux-amd64
-1a853c962e00c8b8f22fe4b4ada79c59aad44d2535d18a064dd83a783b20f728  wiseline-go_0.1.0-alpha.2_macos-amd64
-6772c83114defb007283a336824a7a593ac20df0e3c663dfbb6ef05997fd466d  wiseline-go_0.1.0-alpha.2_macos-arm64
-038f9b88d1c7890878dea36a0d1fdd0bbaa7a77ae18a66c8dada83b42bc19677  wiseline-go_0.1.0-alpha.2_windows-amd64.exe
+2309a1e205079101bbb5614e53948203b9c882bad56fcf8f706518f6f489db69  wiseline-go_0.1.0-alpha.3_linux-amd64
+492c603c74583ddec428fdc1d1b3fad1820d93ce0349432bb0aed07e53ae6bc2  wiseline-go_0.1.0-alpha.3_macos-amd64
+6ea8e773a95b880741c9bb3744d072d94be9ef94126942356b104e70226b4ec6  wiseline-go_0.1.0-alpha.3_macos-arm64
+f0e0f80c11619460afef67b7beaa407ef518c53764d6d3e37e0e960a000577b9  wiseline-go_0.1.0-alpha.3_windows-amd64.exe

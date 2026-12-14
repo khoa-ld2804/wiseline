@@ -40,7 +40,10 @@ Usage:
 func main() {
 	args := os.Args[1:]
 	if len(args) == 0 {
-		args = []string{"start"}
+		// Bare invocation: show what this thing can do, not a cryptic
+		// session error. The rc hooks always pass an explicit subcommand.
+		fmt.Println(usage())
+		return
 	}
 	switch args[0] {
 	case "-v", "--version":
