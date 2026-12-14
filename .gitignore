@@ -1,0 +1,16 @@
+# binaries
+wis
+cmd/wis/wis
+
+# go
+*.test
+*.out
+
+# editor
+.idea/
+.vscode/
+*.swp
+
+# debug captures
+*.dump
+wis-dump*

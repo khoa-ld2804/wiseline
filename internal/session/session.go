@@ -1,0 +1,882 @@
+// Package session runs the wrapped shell: a PTY proxy that intercepts
+// keystrokes, tracks the command line, and draws ghost text + popups over
+// the passthrough stream.
+package session
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/creack/pty"
+	xterm "golang.org/x/term"
+
+	"github.com/natural-cupcake6472/wiseline/internal/config"
+	"github.com/natural-cupcake6472/wiseline/internal/history"
+	"github.com/natural-cupcake6472/wiseline/internal/render"
+	"github.com/natural-cupcake6472/wiseline/internal/spec"
+	"github.com/natural-cupcake6472/wiseline/internal/suggest"
+	"github.com/natural-cupcake6472/wiseline/internal/term"
+)
+
+//go:embed scripts/shellIntegration.bash scripts/shellIntegration.zsh scripts/shellIntegration.fish
+var scriptsFS embed.FS
+
+// UI state machine for the popup.
+type popupMode int
+
+const (
+	popupHidden popupMode = iota
+	popupDismissed
+	popupVisible
+)
+
+// Session wires the pieces for one wrapped shell run.
+type Session struct {
+	cfg      *config.Config
+	shell    history.Shell
+	tracker  *term.Tracker
+	scanner  term.Scanner
+	renderer *render.Renderer
+	engine   *suggest.Engine
+	usage    *history.Store
+
+	pty      *os.File
+	child    *exec.Cmd
+	stdout   *os.File
+	oldState *xterm.State
+
+	// suggestion plumbing
+	reqMu     sync.Mutex
+	reqSeq    int64
+	pending   string // typed text the latest in-flight request was for
+	resCh     chan suggestResponse
+	ranked    []spec.Suggestion
+	activeIdx int
+	ghostTail string
+	argHint   *string
+	histRev   int64
+
+	popup      popupMode
+	submitting bool
+	awaitEcho  bool
+	echoModel  *editState
+	lastTyped  string
+
+	preForwardCommand string
+	forwardedAt       time.Time
+	stdinDead         bool
+
+	outBuf bytes.Buffer
+}
+
+type editState struct {
+	command string
+	offset  int
+}
+
+// Run executes one wrapped session; it returns the child's exit code.
+func Run(cfg *config.Config, shell history.Shell) int {
+	s := &Session{
+		cfg:    cfg,
+		shell:  shell,
+		engine: buildEngine(shell),
+	}
+	return s.run()
+}
+
+func buildEngine(shell history.Shell) *suggest.Engine {
+	reg, err := spec.NewRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wis: spec bundle failed: %v\n", err)
+	}
+	usage := history.NewStore(shell, usageLogPath())
+	s := &suggest.Engine{
+		Registry: reg,
+		History:  usage,
+		Shell:    shell,
+	}
+	return s
+}
+
+func usageLogPath() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, ".local", "share", "wiseline", "usage.jsonl")
+	}
+	return ""
+}
+
+// scriptsDir unpacks the embedded integration scripts.
+func scriptsDir() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	root := filepath.Join(dir, "wiseline")
+	for _, name := range []string{"shellIntegration.bash", "shellIntegration.zsh", "shellIntegration.fish"} {
+		data, err := scriptsFS.ReadFile("scripts/" + name)
+		if err != nil {
+			continue
+		}
+		_ = os.MkdirAll(root, 0o755)
+		_ = os.WriteFile(filepath.Join(root, name), data, 0o644)
+	}
+	return root
+}
+
+// spawnChild starts the shell under a PTY with the integration applied.
+func (s *Session) spawnChild(rows, cols int) error {
+	scripts := scriptsDir()
+	bin, err := exec.LookPath(string(s.shell))
+	if err != nil {
+		return fmt.Errorf("shell not found on PATH: %s", s.shell)
+	}
+
+	var argv []string
+	switch s.shell {
+	case history.Bash:
+		argv = []string{bin, "--init-file", filepath.Join(scripts, "shellIntegration.bash")}
+	case history.Zsh:
+		argv = []string{bin}
+	case history.Fish:
+		argv = []string{bin, "--init-command", fmt.Sprintf("source '%s'", filepath.Join(scripts, "shellIntegration.fish"))}
+	default:
+		argv = []string{bin, "--interactive"}
+	}
+
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(),
+		"WISTERM=1",
+		"WISELINE=1",
+		"WIS_BASH_INIT_FILE=1",
+		"TERM=xterm-256color",
+	)
+	if s.shell == history.Zsh {
+		home, _ := os.UserHomeDir()
+		userZdot := os.Getenv("ZDOTDIR")
+		if userZdot == "" {
+			userZdot = home
+		}
+		dotdir := filepath.Join(scripts, "zsh-dotdir")
+		_ = os.MkdirAll(dotdir, 0o755)
+		integration := filepath.Join(scripts, "shellIntegration.zsh")
+		rc := fmt.Sprintf(`[[ -n "${USER_ZDOTDIR:-}" && -f "$USER_ZDOTDIR/.zshrc" ]] && source "$USER_ZDOTDIR/.zshrc"
+[[ -f %q ]] && source %q
+`, integration, integration)
+		_ = os.WriteFile(filepath.Join(dotdir, ".zshrc"), []byte(rc), 0o644)
+		cmd.Env = append(cmd.Env, "USER_ZDOTDIR="+userZdot, "ZDOTDIR="+dotdir)
+	}
+
+	winsize := &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)}
+	f, err := pty.StartWithSize(cmd, winsize)
+	if err != nil {
+		return err
+	}
+	s.pty = f
+	s.child = cmd
+	return nil
+}
+
+func (s *Session) run() int {
+	fd := int(os.Stdin.Fd())
+	ws, err := xterm.GetState(fd)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "wis: start from an interactive terminal")
+		return 1
+	}
+	width, height, err := xterm.GetSize(fd)
+	if err != nil || width <= 0 || height <= 0 {
+		width, height = 80, 24
+	}
+	s.oldState = ws
+	s.stdout = os.Stdout
+	s.tracker = term.NewTracker(height, width)
+	s.renderer = render.NewRenderer(render.Config{
+		Mode:             s.cfg.UIMode(),
+		MaxSuggestions:   s.cfg.MaxSuggestions,
+		UseNerdFont:      s.cfg.UseNerdFont,
+		BoxBorderStyle:   s.cfg.BoxBorderStyle,
+		ActiveBackground: s.cfg.ActiveBackground,
+	})
+	s.usage = s.engine.History
+	s.histRev = s.usage.Revision()
+	s.resCh = make(chan suggestResponse, 8)
+
+	if err := s.spawnChild(height, width); err != nil {
+		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+		return 1
+	}
+
+	raw, err := xterm.MakeRaw(fd)
+	if err == nil {
+		s.oldState = raw
+	}
+	defer func() { _ = xterm.Restore(fd, s.oldState) }()
+
+	// clear stale output so cursor-relative draws stay honest
+	s.writeNow("\x1b[2J\x1b[3J\x1b[H")
+
+	// resize passthrough
+	winch := make(chan os.Signal, 1)
+	signal.Notify(winch, syscall.SIGWINCH)
+	defer signal.Stop(winch)
+
+	exitCh := make(chan int, 1)
+	go func() {
+		_ = s.child.Wait()
+		exitCh <- exitCode(s.child)
+	}()
+
+	ptys := make(chan []byte, 64)
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := s.pty.Read(buf)
+			if n > 0 {
+				chunk := make([]byte, n)
+				copy(chunk, buf[:n])
+				ptys <- chunk
+			}
+			if err != nil {
+				close(ptys)
+				return
+			}
+		}
+	}()
+
+	keys := make(chan []byte, 64)
+	go func() {
+		buf := make([]byte, 1024)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				chunk := make([]byte, n)
+				copy(chunk, buf[:n])
+				keys <- chunk
+			}
+			if err != nil {
+				close(keys)
+				return
+			}
+		}
+	}()
+
+	resCh := s.resCh
+	go s.loadEngineAsync()
+
+	exit := -1
+	for {
+		// prompt-driven history refresh (cheap mtime check on PS)
+		s.outBuf.Reset()
+		select {
+		case code := <-exitCh:
+			exit = code
+			// drain the exited pty briefly
+			s.drain()
+		case <-winch:
+			w, h, _ := xterm.GetSize(fd)
+			_ = pty.Setsize(s.pty, &pty.Winsize{Rows: uint16(h), Cols: uint16(w)})
+			s.tracker.Resize(h, w)
+			s.renderer.Clear(&s.outBuf)
+			s.writeBuf()
+			continue
+		case chunk, ok := <-ptys:
+			if !ok && exit >= 0 {
+				// child gone and output closed
+			}
+			if len(chunk) > 0 {
+				s.handlePTY(chunk)
+			}
+		case kb, ok := <-keys:
+			if !ok {
+				if !s.stdinDead {
+					s.stdinDead = true
+				}
+				continue
+			}
+			if len(kb) > 0 {
+				s.handleKeys(kb)
+			}
+		case res := <-resCh:
+			s.applyResponse(res)
+		}
+		s.writeBuf()
+		if exit >= 0 {
+			s.writeNow("\x1bc")
+			return exit
+		}
+		// schedule suggestion work after every tick
+		s.maybeRequest()
+	}
+}
+
+func exitCode(cmd *exec.Cmd) int {
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
+		if ws.Exited() {
+			return ws.ExitStatus()
+		}
+		if ws.Signaled() {
+			return 128 + int(ws.Signal())
+		}
+	}
+	return 0
+}
+
+func (s *Session) drain() {
+	deadline := time.Now().Add(300 * time.Millisecond)
+	buf := make([]byte, 4096)
+	for time.Now().Before(deadline) {
+		_ = s.pty.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+		n, err := s.pty.Read(buf)
+		if n > 0 {
+			s.handlePTY(buf[:n])
+			s.writeBuf()
+		}
+		if err != nil {
+			return
+		}
+	}
+	_ = s.pty.SetReadDeadline(time.Time{})
+}
+
+func (s *Session) writeBuf() {
+	if s.outBuf.Len() > 0 {
+		_, _ = s.stdout.WriteString(s.outBuf.String())
+	}
+}
+
+func (s *Session) writeNow(b string) {
+	_, _ = s.stdout.WriteString(b)
+}
+
+// loadEngineAsync warms the registry on a background goroutine so the
+// prompt appears immediately while specs load.
+func (s *Session) loadEngineAsync() {
+	// Force a couple of common lookups so the first keystroke is warm.
+	_ = s.engine.Registry.GetSpec("git")
+	_ = s.engine.Registry.GetSpec("ls")
+}
+
+// handlePTY processes one output chunk from the wrapped shell.
+func (s *Session) handlePTY(chunk []byte) {
+	if path := os.Getenv("WIS_DUMP_BYTES"); path != "" {
+		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			for _, b := range chunk {
+				fmt.Fprintf(f, "%02x ", b)
+			}
+			fmt.Fprintln(f)
+			f.Close()
+		}
+	}
+	clean, events := s.scanner.ScanOrdered(chunk)
+	if len(clean) > 0 {
+		// erase-then-forward: our UI must never sit on top of new output
+		s.renderer.Clear(&s.outBuf)
+		s.outBuf.WriteString(string(clean))
+	}
+
+	promptStart := false
+	promptEnd := false
+	for _, ev := range events {
+		switch ev.Kind {
+		case 'S':
+			promptStart = true
+		case 'E':
+			promptEnd = true
+		case 'C':
+			// nothing extra: tracker records cwd
+		}
+	}
+	s.tracker.FeedOrdered(clean, events)
+
+	if promptStart {
+		// A new prompt: reset per-command UI state.
+		s.popup = popupHidden
+		s.submitting = false
+		s.awaitEcho = false
+		s.echoModel = nil
+		s.ranked = nil
+		s.ghostTail = ""
+		s.argHint = nil
+		s.histRev = s.usage.RefreshReload(s.histRev)
+		s.lastTyped = ""
+	}
+	_ = promptEnd
+}
+
+// handleKeys processes one stdin chunk.
+func (s *Session) handleKeys(kb []byte) {
+	if s.tracker.TerminalAppActive() {
+		// Full-screen app owns the terminal: raw passthrough.
+		s.write(s.pty, kb)
+		return
+	}
+	if s.tracker.WantsFallbackAnchor() {
+		s.tracker.SetFallbackAnchor()
+	}
+	for _, unit := range splitKeys(kb) {
+		s.handleKey(unit)
+	}
+}
+
+func (s *Session) handleKey(kb []byte) {
+	if s.tracker.State().Command == "" && s.submitting {
+		s.submitting = false
+	}
+
+	// ghost accept: right/end/ctrl-e with a pending ghost
+	if s.cfg.UIMode() != render.PopupUI && s.ghostTail != "" && isGhostAccept(kb) {
+		s.insertTail(s.ghostTail)
+		s.ghostTail = ""
+		s.popup = popupHidden
+		return
+	}
+
+	// popup bindings while visible
+	if s.popup == popupVisible {
+		switch {
+		case s.cfg.Bindings.Matches("next_suggestion", kb):
+			if s.activeIdx < len(s.ranked)-1 {
+				s.activeIdx++
+				s.redrawUI()
+			}
+			return
+		case s.cfg.Bindings.Matches("previous_suggestion", kb):
+			if s.activeIdx > 0 {
+				s.activeIdx--
+				s.redrawUI()
+			}
+			return
+		case s.cfg.Bindings.Matches("accept_suggestion", kb):
+			if s.activeIdx < len(s.ranked) {
+				s.acceptRanked(s.activeIdx)
+				return
+			}
+		case s.cfg.Bindings.Matches("dismiss_suggestions", kb):
+			s.popup = popupDismissed
+			s.renderer.Clear(&s.outBuf)
+			s.ghostTail = ""
+			// fall through: Esc still reaches the shell
+		case bytes.Equal(kb, []byte("\r")) || bytes.Equal(kb, []byte{0x03}):
+			s.popup = popupHidden
+			// fall through to forwarding
+		default:
+			s.popup = popupHidden
+			// fall through
+		}
+	}
+
+	// forward to the shell
+	if isCursorNavigation(kb) {
+		s.renderer.ClearGhost(&s.outBuf)
+	} else {
+		s.renderer.Clear(&s.outBuf)
+	}
+	s.ghostTail = ""
+	s.awaitEcho = true
+	s.echoModel = s.modelEdit(kb)
+	if bytes.ContainsAny(kb, "\r\n") || bytes.Contains(kb, []byte{0x03}) {
+		s.submitting = true
+		s.recordUsage()
+	}
+	s.write(s.pty, kb)
+}
+
+// modelEdit predicts the post-echo line state for common keys; nil means
+// "unknown, release the gate on any observed change".
+func (s *Session) modelEdit(kb []byte) *editState {
+	st := s.tracker.State()
+	cmd := []rune(st.Command)
+	off := st.CursorOffset
+	if len(kb) == 1 {
+		switch kb[0] {
+		case 0x7f, 0x08: // backspace
+			if off > 0 {
+				cmd = append(cmd[:off-1], cmd[off:]...)
+				off--
+			}
+			return &editState{command: string(cmd), offset: off}
+		case 0x15: // ctrl-u kill line
+			return &editState{command: string(cmd[off:]), offset: 0}
+		case 0x01: // ctrl-a
+			return &editState{command: string(cmd), offset: 0}
+		case 0x05: // ctrl-e
+			return &editState{command: string(cmd), offset: len(cmd)}
+		default:
+			if kb[0] >= 0x20 && kb[0] != 0x7f {
+				// printable ascii: echo advances the line
+				cmd = append(cmd[:off], append([]rune(string(kb)), cmd[off:]...)...)
+				return &editState{command: string(cmd), offset: off + 1}
+			}
+		}
+	}
+	if bytes.HasPrefix(kb, []byte("\x1b[C")) { // right arrow
+		if off < len(cmd) {
+			off++
+		}
+		return &editState{command: string(cmd), offset: off}
+	}
+	if bytes.HasPrefix(kb, []byte("\x1b[D")) { // left arrow
+		if off > 0 {
+			off--
+		}
+		return &editState{command: string(cmd), offset: off}
+	}
+	if kb[0] == 0x1b && len(kb) == 1 {
+		return &editState{command: string(cmd), offset: off} // lone ESC: no-op
+	}
+	// multi-byte printable utf-8
+	if len(kb) > 1 && kb[0] >= 0x20 && !bytes.HasPrefix(kb, []byte{0x1b}) {
+		cmd = append(cmd[:off], append([]rune(string(kb)), cmd[off:]...)...)
+		return &editState{command: string(cmd), offset: off + len([]rune(string(kb)))}
+	}
+	return nil
+}
+
+// echoResolved checks whether the shell finished echoing the last key.
+func (s *Session) echoResolved() bool {
+	if !s.awaitEcho {
+		return true
+	}
+	st := s.tracker.State()
+	if s.echoModel != nil {
+		if st.Command == s.echoModel.command && st.CursorOffset == s.echoModel.offset {
+			s.awaitEcho = false
+			s.echoModel = nil
+			return true
+		}
+		return false
+	}
+	// unknown key: any change to the line releases the gate
+	if st.Command != s.preForwardCommand {
+		s.awaitEcho = false
+		return true
+	}
+	return time.Since(s.forwardedAt) > 150*time.Millisecond
+}
+
+// insertTail writes an accepted tail to the PTY (accept = synthetic input).
+func (s *Session) insertTail(tail string) {
+	s.renderer.Clear(&s.outBuf)
+	s.write(s.pty, []byte(tail))
+	s.awaitEcho = true
+	cmd := []rune(s.tracker.State().Command)
+	off := s.tracker.State().CursorOffset
+	cmd = append(cmd[:off], append([]rune(tail), cmd[off:]...)...)
+	s.echoModel = &editState{command: string(cmd), offset: off + len([]rune(tail))}
+}
+
+// acceptRanked inserts the selected popup suggestion plus a trailing space
+// (unless it is a folder or carries a {cursor} marker).
+func (s *Session) acceptRanked(idx int) {
+	if idx >= len(s.ranked) {
+		return
+	}
+	sugg := s.ranked[idx]
+	typed := s.tracker.CommandBeforeCursor()
+	insert := sugg.Name
+	if sugg.InsertValue != nil {
+		insert = *sugg.InsertValue
+	}
+	if sugg.External || sugg.Type == spec.TypeFile || sugg.Type == spec.TypeFolder {
+		insert = quoteFor(insert, s.shell)
+	}
+	// strip the typed partial: replacement, not append
+	partial := ""
+	if toks := spec.ParseCommandFor(typed, s.engineFlavor()); len(toks) > 0 && !toks[len(toks)-1].Complete {
+		partial = toks[len(toks)-1].Token
+	}
+	if strings.HasPrefix(strings.ToLower(insert), strings.ToLower(partial)) && partial != "" {
+		insert = insert[len(partial):]
+	}
+	if sugg.Type == spec.TypeFolder || strings.Contains(insert, "{cursor}") {
+		// no trailing space for folders / cursor placements
+	} else {
+		insert += " "
+	}
+	if i := strings.Index(insert, "{cursor}"); i >= 0 {
+		caret := len([]rune(insert[i+len("{cursor}"):]))
+		insert = strings.ReplaceAll(insert, "{cursor}", "")
+		insert += strings.Repeat("\x1b[D", caret)
+	}
+	insert = stripControl(insert)
+	s.popup = popupHidden
+	s.insertTail(insert)
+}
+
+func (s *Session) recordUsage() {
+	line := s.tracker.State().Command
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	s.usage.RecordExecution(line, s.tracker.CWD())
+}
+
+// ---- suggestion plumbing ----
+
+type suggestResponse struct {
+	seq        int64
+	completion suggest.Completion
+	typed      string
+	err        error
+}
+
+func (s *Session) engineFlavor() spec.ShellFlavor {
+	switch s.shell {
+	case history.Fish:
+		return spec.FlavorFish
+	default:
+		return spec.FlavorPosix
+	}
+}
+
+// maybeRequest schedules completion work when the tracked line changed.
+func (s *Session) maybeRequest() {
+	if s.tracker.TerminalAppActive() || !s.tracker.HasPromptAnchor() {
+		return
+	}
+	if s.submitting {
+		return
+	}
+	if !s.echoResolved() {
+		return
+	}
+	typed := s.tracker.CommandBeforeCursor()
+	if typed == s.lastTyped && s.ranked != nil {
+		return
+	}
+	if strings.TrimSpace(typed) == "" {
+		s.lastTyped = typed
+		s.ranked = nil
+		s.ghostTail = ""
+		s.argHint = nil
+		s.popup = popupHidden
+		s.renderer.Clear(&s.outBuf)
+		s.writeBuf()
+		return
+	}
+	s.lastTyped = typed
+	s.requestComplete(typed, s.tracker.CWD())
+}
+
+func (s *Session) requestComplete(line, cwd string) {
+	s.reqMu.Lock()
+	s.reqSeq++
+	seq := s.reqSeq
+	s.pending = line
+	s.reqMu.Unlock()
+	go func() {
+		c := s.engine.Completion(context.Background(), line, cwd)
+		s.resCh <- suggestResponse{seq: seq, completion: c, typed: line}
+	}()
+}
+
+func (s *Session) applyResponse(res suggestResponse) {
+	s.reqMu.Lock()
+	if res.seq != s.reqSeq {
+		s.reqMu.Unlock()
+		return // stale
+	}
+	s.reqMu.Unlock()
+	s.ranked = res.completion.Suggestions
+	s.argHint = res.completion.ArgumentDescription
+	s.activeIdx = 0
+	if len(s.ranked) == 0 {
+		s.ghostTail = s.histTail(res.typed)
+		if s.ghostTail == "" {
+			s.renderer.Clear(&s.outBuf)
+			s.popup = popupHidden
+		}
+	} else {
+		top := s.ranked[0]
+		partial := ""
+		if res.completion.ActiveToken != nil {
+			partial = res.completion.ActiveToken.Token
+		} else if !strings.HasSuffix(res.typed, " ") {
+			s.ghostTail = s.histTail(res.typed)
+			return
+		}
+		name := top.Name
+		if top.MatchName != "" {
+			name = top.MatchName
+		}
+		if tail, ok := spec.CITail(name, partial); ok {
+			s.ghostTail = tail
+		} else {
+			s.ghostTail = s.histTail(res.typed)
+		}
+	}
+	s.redrawUI()
+}
+
+func (s *Session) histTail(line string) string {
+	if strings.TrimSpace(line) == "" {
+		return ""
+	}
+	tail, ok := s.usage.BestTail(line)
+	if !ok {
+		return ""
+	}
+	return tail
+}
+
+func (s *Session) redrawUI() {
+	if s.tracker.TerminalAppActive() || !s.tracker.CursorAtCommandEnd() {
+		s.renderer.Clear(&s.outBuf)
+		return
+	}
+	st := s.tracker.State()
+	mode := s.cfg.UIMode()
+
+	// ghost half (ghost + hybrid)
+	if mode != render.PopupUI && s.ghostTail != "" {
+		s.renderer.ClearGhost(&s.outBuf)
+		s.renderer.DrawGhost(&s.outBuf, s.ghostTail, st.CursorCol, s.tracker.Screen().Cols())
+	} else {
+		s.renderer.ClearGhost(&s.outBuf)
+	}
+
+	// popup half (popup + hybrid)
+	if mode != render.GhostUI && len(s.ranked) > 0 && s.popup != popupDismissed && s.popup != popupHidden {
+		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint)
+	} else if mode != render.GhostUI && len(s.ranked) > 0 && s.popup == popupHidden {
+		// fresh results re-arm the popup
+		s.popup = popupVisible
+		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint)
+	} else if len(s.ranked) == 0 {
+		s.renderer.Clear(&s.outBuf)
+	}
+}
+
+func (s *Session) write(w io.Writer, b []byte) {
+	_, _ = w.Write(b)
+	s.preForwardCommand = s.tracker.State().Command
+	s.forwardedAt = time.Now()
+}
+
+// ---- key helpers ----
+
+func isGhostAccept(kb []byte) bool {
+	switch string(kb) {
+	case "\x1b[C", "\x1bOC", "\x1b[F", "\x1bOF", "\x1b[4~", "\x05":
+		return true
+	}
+	return false
+}
+
+func isCursorNavigation(kb []byte) bool {
+	switch string(kb) {
+	case "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D",
+		"\x1bOA", "\x1bOB", "\x1bOC", "\x1bOD",
+		"\x1b[H", "\x1b[1~", "\x1bOH", "\x1b[F", "\x1b[4~", "\x1bOF",
+		"\x1b[5~", "\x1b[6~",
+		"\x01", "\x02", "\x05", "\x06", "\x1bb", "\x1bf":
+		return true
+	}
+	return false
+}
+
+// splitKeys frames raw stdin bytes into whole key units (escape sequences
+// and utf-8 runes stay together).
+func splitKeys(b []byte) [][]byte {
+	var out [][]byte
+	i := 0
+	for i < len(b) {
+		n := keyLen(b[i:])
+		if n <= 0 {
+			n = 1
+		}
+		out = append(out, b[i:min(i+n, len(b))])
+		i += n
+	}
+	return out
+}
+
+func keyLen(b []byte) int {
+	if len(b) == 0 {
+		return 0
+	}
+	if b[0] == 0x1b {
+		if len(b) == 1 {
+			return 1
+		}
+		switch b[1] {
+		case '[':
+			for i := 2; i < len(b); i++ {
+				if b[i] >= 0x40 && b[i] <= 0x7e {
+					return i + 1
+				}
+			}
+			return 1 // truncated CSI: treat ESC as lone
+		case 'O':
+			return min(3, len(b))
+		default:
+			return 2 // alt+char
+		}
+	}
+	if b[0] < 0x80 {
+		return 1
+	}
+	// utf-8 length by lead byte
+	switch {
+	case b[0]&0xe0 == 0xc0:
+		return min(2, len(b))
+	case b[0]&0xf0 == 0xe0:
+		return min(3, len(b))
+	case b[0]&0xf8 == 0xf0:
+		return min(4, len(b))
+	default:
+		return 1
+	}
+}
+
+// ---- quoting on accept ----
+
+// quoteFor wraps external data (git refs, script names, paths) so a value
+// containing shell metacharacters can never execute on insertion.
+func quoteFor(val string, shell history.Shell) string {
+	if !needsQuoting(val) {
+		return val
+	}
+	switch shell {
+	case history.Fish:
+		v := strings.ReplaceAll(val, "\\", "\\\\")
+		v = strings.ReplaceAll(v, "'", "\\'")
+		return "'" + v + "'"
+	default:
+		return "'" + strings.ReplaceAll(val, "'", `'\''`) + "'"
+	}
+}
+
+func needsQuoting(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '-' || r == '_' || r == '.' || r == '/' || r == ':' || r == '@' || r == '+' || r == '=') {
+			return true
+		}
+	}
+	return false
+}
+
+func stripControl(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= 0x20 && r != 0x7f {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
