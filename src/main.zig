@@ -5,7 +5,7 @@ const std = @import("std");
 const wisc_registry = @import("spec/wisc_registry.zig");
 const suggest = @import("suggest.zig");
 
-const version = "0.1.0-alpha.1";
+const version = "0.1.0-alpha.2";
 
 const usage =
     \\wis-zig — IDE-style shell autocomplete (Zig port)
@@ -134,28 +134,44 @@ fn cmdSpecsList(alloc: std.mem.Allocator, args: []const []const u8) u8 {
     return 0;
 }
 
+/// Simple blocking fd write, portable across targets (KEY: 0.17 moved
+/// file IO behind the async Io machinery; a line-oriented CLI writes
+/// fd 1/2 directly — via libc on POSIX, WriteFile on Windows).
+fn rawWrite(fd: i32, bytes: []const u8) void {
+    if (@import("builtin").os.tag == .windows) {
+        const W = struct {
+            extern "kernel32" fn GetStdHandle(nStdHandle: i32) callconv(.winapi) ?*anyopaque;
+            extern "kernel32" fn WriteFile(
+                h: ?*anyopaque,
+                buf: [*]const u8,
+                n: u32,
+                written: *u32,
+                overlapped: ?*anyopaque,
+            ) callconv(.winapi) i32;
+        };
+        const handle = W.GetStdHandle(fd);
+        var off: usize = 0;
+        while (off < bytes.len) {
+            var n: u32 = 0;
+            if (W.WriteFile(handle, bytes.ptr + off, @intCast(bytes.len - off), &n, null) == 0 or n == 0) return;
+            off += n;
+        }
+        return;
+    }
+    var off: usize = 0;
+    while (off < bytes.len) {
+        const n = std.c.write(fd, bytes.ptr + off, bytes.len - off);
+        if (n <= 0) return;
+        off += @intCast(n);
+    }
+}
+
 fn print(bytes: []const u8) void {
-    stdoutWrite(bytes);
+    rawWrite(1, bytes);
 }
 
 fn eprint(bytes: []const u8) void {
-    var off: usize = 0;
-    while (off < bytes.len) {
-        const n = std.c.write(2, bytes.ptr + off, bytes.len - off);
-        if (n <= 0) return;
-        off += @intCast(n);
-    }
-}
-
-/// Simple blocking stdout write (KEY: 0.17 moved file IO behind the async
-/// Io machinery; a line-oriented CLI links libc and writes fd 1 directly).
-fn stdoutWrite(bytes: []const u8) void {
-    var off: usize = 0;
-    while (off < bytes.len) {
-        const n = std.c.write(1, bytes.ptr + off, bytes.len - off);
-        if (n <= 0) return;
-        off += @intCast(n);
-    }
+    rawWrite(2, bytes);
 }
 
 test {
