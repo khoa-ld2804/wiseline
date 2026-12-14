@@ -1,4 +1,4 @@
-1a853c962e00c8b8f22fe4b4ada79c59aad44d2535d18a064dd83a783b20f728  wis_0.1.0-alpha.2_darwin-amd64
-6772c83114defb007283a336824a7a593ac20df0e3c663dfbb6ef05997fd466d  wis_0.1.0-alpha.2_darwin-arm64
-31e892c2cf541d44a53840161a7c03356d37a6b48e32608c2c22b089e76fe14a  wis_0.1.0-alpha.2_linux-amd64
-038f9b88d1c7890878dea36a0d1fdd0bbaa7a77ae18a66c8dada83b42bc19677  wis_0.1.0-alpha.2_windows-amd64.exe
+31e892c2cf541d44a53840161a7c03356d37a6b48e32608c2c22b089e76fe14a  wiseline-go_0.1.0-alpha.2_linux-amd64
+1a853c962e00c8b8f22fe4b4ada79c59aad44d2535d18a064dd83a783b20f728  wiseline-go_0.1.0-alpha.2_macos-amd64
+6772c83114defb007283a336824a7a593ac20df0e3c663dfbb6ef05997fd466d  wiseline-go_0.1.0-alpha.2_macos-arm64
+038f9b88d1c7890878dea36a0d1fdd0bbaa7a77ae18a66c8dada83b42bc19677  wiseline-go_0.1.0-alpha.2_windows-amd64.exe

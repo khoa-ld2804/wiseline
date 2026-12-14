@@ -20,7 +20,7 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/suggest"
 )
 
-const version = "0.1.0-alpha.2"
+const version = "0.1.0-alpha.3"
 
 func usage() string {
 	return strings.TrimSpace(`
@@ -29,6 +29,8 @@ wis — IDE-style shell autocomplete (no Node runtime)
 Usage:
   wis start [--shell bash|zsh|fish|pwsh] [--ui ghost|popup|hybrid]  wrap a shell session
   wis init <shell> [--install-rc]                             print / install the rc snippet
+                                                             shells: bash zsh fish pwsh (pwsh: auto-wraps every
+                                                             new PowerShell window; falls back to plain shell if wis breaks)
   wis complete '<line>' [--text] [--cwd DIR] [--shell SHELL]  offline completion query
   wis specs list [--plain]                                   list bundled spec names
   wis doctor                                                 health checks
@@ -163,30 +165,95 @@ func cmdInit(args []string) {
 		fmt.Fprintf(os.Stderr, "wis: cannot resolve the rc path for %s\n", shell)
 		os.Exit(1)
 	}
+	// PowerShell profiles differ per edition (pwsh 7 / Windows
+	// PowerShell 5.1) and may sit in a redirected Documents folder;
+	// install into every candidate instead of guessing one, creating
+	// files that do not exist yet (a fresh Windows box has none).
+	var targets []string
+	if shell == history.Pwsh {
+		targets = pwshProfilePaths()
+		if len(targets) == 0 {
+			fmt.Fprintf(os.Stderr, "wis: cannot resolve a PowerShell profile path\n")
+			os.Exit(1)
+		}
+		for _, p := range targets {
+			if err := installSnippet(p, snippet); err != nil {
+				fmt.Fprintf(os.Stderr, "wis: %v\n", err)
+				os.Exit(1)
+			}
+		}
+		fmt.Printf("wis: installed into %s\n", strings.Join(targets, ", "))
+		fmt.Println("wis: verify with: pwsh -Command 'Get-Content $PROFILE' (open a NEW terminal to activate)")
+		return
+	}
 	if _, err := os.Stat(rc); err != nil {
 		fmt.Fprintf(os.Stderr, "wis: %s does not exist yet — create it first\n", rc)
 		os.Exit(1)
 	}
-	data, err := os.ReadFile(rc)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
-		os.Exit(1)
-	}
-	if strings.Contains(string(data), strings.TrimSpace(snippet)) {
-		fmt.Printf("wis: already installed in %s\n", rc)
-		return
-	}
-	f, err := os.OpenFile(rc, os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
-		os.Exit(1)
-	}
-	defer f.Close()
-	if _, err := f.WriteString(snippet); err != nil {
+	if err := installSnippet(rc, snippet); err != nil {
 		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Printf("wis: installed into %s — open a new terminal or `exec %s` to try it\n", rc, shell)
+}
+
+// installSnippet appends the snippet to path unless already present,
+// creating the file (and its directory) when missing.
+func installSnippet(path, snippet string) error {
+	if data, err := os.ReadFile(path); err == nil {
+		if strings.Contains(string(data), strings.TrimSpace(snippet)) {
+			fmt.Printf("wis: already installed in %s\n", path)
+			return nil
+		}
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = f.WriteString(snippet)
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.WriteString(snippet)
+	return err
+}
+
+// pwshProfilePaths lists every profile a PowerShell edition on this
+// machine reads: pwsh 7 and Windows PowerShell 5.1, under the local
+// Documents and (when redirected) the OneDrive Documents folder. Only
+// folders that already exist are listed, so a stock box without pwsh 7
+// gets exactly the 5.1 profile.
+func pwshProfilePaths() []string {
+	var roots []string
+	if od := os.Getenv("OneDrive"); od != "" {
+		if _, err := os.Stat(filepath.Join(od, "Documents")); err == nil {
+			roots = append(roots, filepath.Join(od, "Documents"))
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		docs := filepath.Join(home, "Documents")
+		if _, err := os.Stat(docs); err == nil {
+			roots = append(roots, docs)
+		}
+	}
+	var out []string
+	for _, r := range roots {
+		for _, ed := range []string{"PowerShell", "WindowsPowerShell"} {
+			dir := filepath.Join(r, ed)
+			if _, err := os.Stat(dir); err != nil {
+				continue // edition not present on this machine
+			}
+			out = append(out, filepath.Join(dir, "Microsoft.PowerShell_profile.ps1"))
+		}
+	}
+	return out
 }
 
 func initSnippet(shell history.Shell) string {
@@ -209,6 +276,19 @@ func initSnippet(shell history.Shell) string {
 			"if status is-interactive; and test -z \"$WISTERM\"; and type -q wis\n" +
 			"    exec wis start --shell fish\n" +
 			"end\n# <<< wiseline init <<<\n"
+	case history.Pwsh:
+		// PowerShell has no exec(): run the wrapper, then exit when it
+		// finished cleanly. A nonzero exit (missing/broken wis) falls
+		// through to `return` — you land in a plain shell instead of a
+		// closed window.
+		return "\n\n# >>> wiseline init >>>\n" +
+			"if (-not $env:WISELINE -and -not $env:WISTERM -and `\n" +
+			"    $Host.Name -eq 'ConsoleHost' -and [Environment]::UserInteractive -and `\n" +
+			"    (Get-Command wis -ErrorAction SilentlyContinue)) {\n" +
+			"    & wis start --shell pwsh\n" +
+			"    if ($LASTEXITCODE -ne 0) { return }\n" +
+			"    exit\n" +
+			"}\n# <<< wiseline init <<<\n"
 	default:
 		return ""
 	}
