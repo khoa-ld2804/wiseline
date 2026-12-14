@@ -88,6 +88,7 @@ func (t *Tracker) SetFallbackAnchor() {
 	t.state.PromptEndCol = c
 	t.state.CommandLineStartRow = t.logicalLineStart(r)
 	t.state.CommandLastRow = t.logicalLineEnd(r)
+	t.debugHook("fallback anchor at row=%d col=%d (sawMarker=%v)", r, c, t.sawPromptMarker)
 }
 
 // RemainingRows: rows below the cursor row (popup flip decision).
@@ -202,14 +203,18 @@ func (t *Tracker) process(bytes []byte, ev *Event) {
 		t.state.Command = ""
 		t.pendingPromptEnd = false
 		t.sawPromptPaint = len(bytes) > 0
+		psr, psc := t.screen.Cursor()
+		t.debugHook("PS marker: cursor row=%d col=%d", psr, psc)
 	case 'E':
 		t.state.InPrompt = false
 		if t.sawPromptPaint {
 			// Paint already processed: snapshot now. Deferring would anchor
 			// after any typeahead echo in the next chunk.
+			t.debugHook("PE: anchoring now (paint seen)")
 			t.anchorAtCursor()
 		} else {
 			// Markers can arrive before the paint bytes: defer.
+			t.debugHook("PE: deferring (no paint seen yet)")
 			t.pendingPromptEnd = true
 		}
 	case 'C':
@@ -222,6 +227,17 @@ func (t *Tracker) anchorAtCursor() {
 	t.state.PromptEndRow = r
 	t.state.PromptEndCol = c
 	t.state.CommandLineStartRow = t.logicalLineStart(r)
+	t.debugHook("anchor PE at row=%d col=%d lineText=%q", r, c, t.screen.RowText(r))
+}
+
+// DebugHook lets the session observe tracker state changes when triaging
+// live issues (set under WIS_DEBUG).
+var DebugHook func(format string, args ...any)
+
+func (t *Tracker) debugHook(format string, args ...any) {
+	if DebugHook != nil {
+		DebugHook(format, args...)
+	}
 }
 
 func (t *Tracker) clearAnchor() {
@@ -282,13 +298,15 @@ func (t *Tracker) refreshCommand() {
 	t.state.CommandLastRow = lastRow
 
 	// Extract the whole line, prompt column onward.
+	// KEY: cell-based extraction (RowRange) — the rendered string is UTF-8
+	// and cannot be sliced by column index.
 	var b []rune
-	b = append(b, []rune(t.screen.RowText(pr)[min(pc, t.screen.cols):])...)
+	b = append(b, []rune(t.screen.RowRange(pr, pc, t.screen.cols))...)
 	for r := pr + 1; r < lastRow; r++ {
-		b = append(b, []rune(t.screen.RowText(r))...)
+		b = append(b, []rune(t.screen.RowRange(r, 0, t.screen.cols))...)
 	}
 	if lastRow != pr {
-		b = append(b, []rune(t.screen.RowText(lastRow))...)
+		b = append(b, []rune(t.screen.RowRange(lastRow, 0, t.screen.cols))...)
 	}
 
 	// Cursor offset counted in CHARS (wide chars are 1 char, 2 cells).

@@ -595,22 +595,27 @@ func (s *Screen) insertChars(n int) {
 	s.wrapped[s.curRow] = false
 }
 
-// RowText returns row's text up to its last visible cell.
-func (s *Screen) RowText(row int) string {
-	var b strings.Builder
-	last := -1
-	for c := range s.cols {
-		if s.cells[row][c].Ch != 0 {
-			last = c
-		}
+// RowRange returns the text of row's cells [fromCol, toCol) — built from
+// the cell grid, so wide chars occupy exactly their cell count and the
+// caller's column arithmetic stays exact.
+//
+// KEY: slicing a rendered UTF-8 string by cell index is wrong whenever a
+// multi-byte char sits before it (the ◆ prompt marker shifted every
+// extraction by 2 bytes — the original "no suggestions at wide sizes"
+// bug). Walk the cells instead.
+func (s *Screen) RowRange(row, fromCol, toCol int) string {
+	if row < 0 || row >= s.rows {
+		return ""
 	}
-	for c := 0; c <= last; c++ {
+	fromCol = max(fromCol, 0)
+	toCol = min(toCol, s.cols)
+	var b strings.Builder
+	for c := fromCol; c < toCol; c++ {
 		cell := s.cells[row][c]
 		if cell.Ch == 0 {
-			// wide continuation OR never-written blank: both render as one
-			// column of "nothing" — wide continuation adds no rune, a blank
-			// renders a space only when between written cells.
-			if c > 0 && s.cells[row][c-1].Ch != 0 && c < s.cols-1 && s.cells[row][c+1].Ch != 0 {
+			// wide continuation OR never-written blank: renders as one
+			// blank column only when squeezed between written cells.
+			if c > fromCol && s.cells[row][c-1].Ch != 0 && c+1 < toCol && s.cells[row][c+1].Ch != 0 {
 				b.WriteByte(' ')
 			}
 			continue
@@ -618,6 +623,17 @@ func (s *Screen) RowText(row int) string {
 		b.WriteRune(cell.Ch)
 	}
 	return b.String()
+}
+
+// RowText returns row's text up to its last visible cell.
+func (s *Screen) RowText(row int) string {
+	last := -1
+	for c := range s.cols {
+		if s.cells[row][c].Ch != 0 {
+			last = c
+		}
+	}
+	return s.RowRange(row, 0, last+1)
 }
 
 // RowANSI serializes one row's cells with the SGR codes needed to repaint

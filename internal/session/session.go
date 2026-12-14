@@ -68,15 +68,18 @@ type Session struct {
 	argHint     *string
 	histRev     int64
 
-	popup      popupMode
-	submitting bool
-	awaitEcho  bool
-	echoModel  *editState
-	lastTyped  string
+	popup         popupMode
+	submitting    bool
+	awaitEcho     bool
+	echoModel     *editState
+	lastTyped     string
+	haveResultFor string
 
 	preForwardCommand string
 	forwardedAt       time.Time
 	stdinDead         bool
+	debugOnce         sync.Once
+	debugFile         *os.File
 
 	outBuf bytes.Buffer
 }
@@ -209,6 +212,9 @@ func (s *Session) run() int {
 	s.oldState = ws
 	s.stdout = os.Stdout
 	s.tracker = term.NewTracker(height, width)
+	if os.Getenv("WIS_DEBUG") != "" {
+		term.DebugHook = func(format string, args ...any) { s.debug("tracker: "+format, args...) }
+	}
 	s.renderer = render.NewRenderer(render.Config{
 		Mode:             s.cfg.UIMode(),
 		MaxSuggestions:   s.cfg.MaxSuggestions,
@@ -299,8 +305,11 @@ func (s *Session) run() int {
 			s.writeBuf()
 			continue
 		case chunk, ok := <-ptys:
-			if !ok && exit >= 0 {
-				// child gone and output closed
+			if !ok {
+				// child output closed forever: a closed channel is always
+				// ready and would spin the loop — disable the case.
+				ptys = nil
+				continue
 			}
 			if len(chunk) > 0 {
 				s.handlePTY(chunk)
@@ -310,6 +319,7 @@ func (s *Session) run() int {
 				if !s.stdinDead {
 					s.stdinDead = true
 				}
+				keys = nil // same anti-spin rule as ptys
 				continue
 			}
 			if len(kb) > 0 {
@@ -419,6 +429,7 @@ func (s *Session) handlePTY(chunk []byte) {
 		s.argHint = nil
 		s.histRev = s.usage.RefreshReload(s.histRev)
 		s.lastTyped = ""
+		s.haveResultFor = ""
 	}
 	_ = promptEnd
 }
@@ -676,20 +687,25 @@ func (s *Session) maybeRequest() {
 		return
 	}
 	if s.tracker.TerminalAppActive() || !s.tracker.HasPromptAnchor() {
+		s.debug("skip: terminalApp=%v anchor=%v", s.tracker.TerminalAppActive(), s.tracker.HasPromptAnchor())
 		return
 	}
 	if s.submitting {
+		s.debug("skip: submitting")
 		return
 	}
 	if !s.echoResolved() {
+		s.debug("skip: awaiting echo (model=%q off=%d observed=%q off=%d)",
+			editCmd(s.echoModel), editOff(s.echoModel), s.tracker.State().Command, s.tracker.State().CursorOffset)
 		return
 	}
 	typed := s.tracker.CommandBeforeCursor()
-	if typed == s.lastTyped && s.ranked != nil {
-		return
+	if typed == s.haveResultFor {
+		return // request already in flight or answered for this exact text
 	}
 	if strings.TrimSpace(typed) == "" {
 		s.lastTyped = typed
+		s.haveResultFor = typed // empty is an answer too — no re-request loop
 		s.ranked = nil
 		s.ghostTail = ""
 		s.argHint = nil
@@ -698,6 +714,8 @@ func (s *Session) maybeRequest() {
 		return
 	}
 	s.lastTyped = typed
+	s.haveResultFor = typed
+	s.debug("request: typed=%q cursorCol=%d", typed, s.tracker.State().CursorCol)
 	s.requestComplete(typed, s.tracker.CWD())
 }
 
@@ -717,9 +735,11 @@ func (s *Session) applyResponse(res suggestResponse) {
 	s.reqMu.Lock()
 	if res.seq != s.reqSeq {
 		s.reqMu.Unlock()
+		s.debug("drop stale response seq=%d want=%d", res.seq, s.reqSeq)
 		return // stale
 	}
 	s.reqMu.Unlock()
+	s.debug("response: %d suggestions, active=%v", len(res.completion.Suggestions), res.completion.ActiveToken != nil)
 	s.ranked = res.completion.Suggestions
 	s.argHint = res.completion.ArgumentDescription
 	s.activeIdx = 0
@@ -764,6 +784,8 @@ func (s *Session) histTail(line string) string {
 
 func (s *Session) redrawUI() {
 	if s.tracker.TerminalAppActive() || !s.tracker.CursorAtCommandEnd() {
+		s.debug("redraw skipped: atEnd=%v command=%q off=%d ghost=%q",
+			s.tracker.CursorAtCommandEnd(), s.tracker.State().Command, s.tracker.State().CursorOffset, s.ghostTail)
 		s.renderer.Clear(&s.outBuf)
 		return
 	}
@@ -794,6 +816,41 @@ func (s *Session) write(w io.Writer, b []byte) {
 	_, _ = w.Write(b)
 	s.preForwardCommand = s.tracker.State().Command
 	s.forwardedAt = time.Now()
+}
+
+// debug logs to $WIS_DEBUG when set — the live-session triage tool.
+// KEY: the fd is opened once; each line is a single write(2). Opening the
+// file per line perturbs loop timing enough to mask races.
+func (s *Session) debug(format string, args ...any) {
+	path := os.Getenv("WIS_DEBUG")
+	if path == "" {
+		return
+	}
+	s.debugOnce.Do(func() {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			s.debugFile = f
+		}
+	})
+	if s.debugFile == nil {
+		return
+	}
+	fmt.Fprintf(s.debugFile, "[%s] ", time.Now().Format("15:04:05.000"))
+	fmt.Fprintf(s.debugFile, format+"\n", args...)
+}
+
+func editCmd(m *editState) string {
+	if m == nil {
+		return "<nil>"
+	}
+	return m.command
+}
+
+func editOff(m *editState) int {
+	if m == nil {
+		return -1
+	}
+	return m.offset
 }
 
 // ---- key helpers ----

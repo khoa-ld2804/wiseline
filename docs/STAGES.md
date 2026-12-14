@@ -60,6 +60,34 @@ Bugs found and fixed during the e2e (worth remembering):
    cursor column — upstream emits per-row `\x1b[1C` padding. Added,
    clamped to the right edge. (Also: cursor-move helpers had a raw ESC
    byte embedded in the source instead of `\x1b` — worked, normalized.)
+6. **THE root cause of "no suggestions at wide windows"** (found after a
+   rollback + isolated fake-HOME repro): `refreshCommand` sliced the
+   rendered prompt line by **cell column** (`RowText(pr)[pc:]`) — but
+   RowText returns a UTF-8 string, and the ◆ session marker is 3 bytes
+   over 2 cells. Every prompt carrying a multi-byte char shifted the
+   extraction by 2, so the engine was asked to complete `"$ git ch"`
+   → 0 suggestions → nothing drawn. Only visible when the prompt fits
+   ONE row (wrapped rows take the un-sliced path), which is why 80-col
+   tests passed while real wide windows failed — for hours, behind
+   three earlier red herrings (double-flush, echo-gate, env guards).
+   Fix: extract from the **cell grid** (`Screen.RowRange(row, fromCol,
+   toCol)`) — column arithmetic stays exact for any content.
+   Lesson for the rewrite: never slice rendered text by screen index;
+   the cell grid is the only coordinate system that is always right.
+7. **Request/response self-perpetuating spin** (found via a 430k-line
+   debug log): an empty suggestion result is a non-nil empty slice, so
+   the `ranked != nil` guard never matched and every loop tick fired a
+   new engine goroutine — a CPU firestorm that made all remaining
+   behavior timing-dependent (the bug "disappeared" whenever debug
+   logging slowed the loop). Fix: `haveResultFor` — a result, even an
+   empty one, answers its typed text. Also: closed PTY/stdin channels
+   are nil'd out (a closed channel is always-ready and spins select).
+8. **Stale-env fake-wrap limbo** (found live, via a vision-model read
+   of the user's screenshot): `exec bash` chains inherit WISTERM=1
+   from dead wrappers, so guards that trust env alone show the ◆
+   marker and print `[live]` while nothing proxies keystrokes.
+   Fix: liveness checks walk `/proc` parents for a wis process, in
+   both `wis start`'s guard and the .bashrc block.
 
 Open followup (stage 2 first item): the wrapped session does not observe
 the child's exit within 5 s of `exit` — the e2e harness force-kills and
