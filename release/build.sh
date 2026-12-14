@@ -24,7 +24,9 @@ IMAGE="wiseline-zig-builder"
 
 # One-time builder image: the toolchain baked in, so release builds need
 # nothing mounted but the source tree (SELinux-clean on Fedora).
-if ! "$RUNTIME" image exists "$IMAGE"; then
+# `image inspect` — docker has no `image exists` subcommand, podman has
+# both.
+if ! "$RUNTIME" image inspect "$IMAGE" >/dev/null 2>&1; then
   tar -caf release/zig.tar.zst -I zstd -C "$(dirname "$ZIG_DIR")" "$(basename "$ZIG_DIR")"
   "$RUNTIME" build -t "$IMAGE" release
   rm release/zig.tar.zst
