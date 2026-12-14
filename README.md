@@ -22,11 +22,15 @@ what is on your command line.
 | Wrapped `bash` / `zsh` / `fish` sessions | working (bash e2e-tested) |
 | Ghost text (→ / End / Ctrl-E accept) | working |
 | Popup + description pane, icons, active-row highlight | working |
-| 1470 embedded Fig specs, lazy zstd frames | working |
+| 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working |
 | Subcommand / option / arg completion, quoting on accept | working |
 | Generators (git branches, cargo, rustup, …), filepaths/folders/history templates | working |
 | Usage-ranked history (count × recency) | working |
-| pwsh, Windows, npm/zoxide/docker curated generators | stage 4 |
+| Windows ConPTY session (pwsh + Git Bash, `v0.1.0-alpha.2+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
+| npm/zoxide/docker curated generators | stage 4 |
+
+Prebuilt binaries (linux/darwin/windows, hermetic container builds):
+[releases](https://github.com/khoa-ld2804/wiseline/releases).
 
 ## Install / run
 
@@ -93,7 +97,7 @@ The **wiseline-zig** column is the Zig 0.17 port of this architecture
 |---|---|---|---|---|
 | `complete 'git ch'` one-shot | **5.7 ms med, 6.3 MB peak** (WISC corpus) | **3.6 ms med, 3.9 MB peak** (WISC, ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
 | `--version` startup | 0.85 ms | **0.11 ms** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
-| Live wrapped session | ~20 MB steady (engine in background) | (session layer in progress) | ~75 MB | ~21 MB peak |
+| Live wrapped session | ~20 MB steady (engine in background) | port in progress (tracker/renderer/session) | ~75 MB | ~21 MB peak |
 | Binary | 11.6 MB (WISC corpus embedded, stripped) | 10.3 MB | — | 6.2 MB |
 | Keystroke → render | deterministic, no GC pauses under load | deterministic | V8 GC jitter | < 1 ms |
 
