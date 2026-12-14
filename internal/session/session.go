@@ -155,7 +155,19 @@ func termSize() (width, height int, err error) {
 // spawnChild starts the shell under a PTY with the integration applied.
 func (s *Session) spawnChild(rows, cols int) error {
 	scripts := scriptsDir()
-	bin, err := exec.LookPath(string(s.shell))
+	var bin string
+	var err error
+	if s.shell == history.Cmd {
+		// ComSpec is the canonical cmd.exe location; LookPath covers a
+		// stripped or reordered PATH.
+		if cs := os.Getenv("ComSpec"); cs != "" {
+			bin = cs
+		} else {
+			bin, err = exec.LookPath("cmd")
+		}
+	} else {
+		bin, err = exec.LookPath(string(s.shell))
+	}
 	if err == nil && runtime.GOOS == "windows" && s.shell == history.Bash && isWSLLauncher(bin) {
 		// System32\bash.exe and the WindowsApps alias start WSL, not Git
 		// Bash; fall through to the Git candidates below.
@@ -195,6 +207,10 @@ func (s *Session) spawnChild(rows, cols int) error {
 	case history.Pwsh:
 		argv = []string{bin, "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass",
 			"-Command", fmt.Sprintf(". '%s'", filepath.ToSlash(filepath.Join(scripts, "shellIntegration.ps1")))}
+	case history.Cmd:
+		// cmd takes no session flags; the prompt markers ride in through
+		// PROMPT (see cmdPrompt below).
+		argv = []string{bin}
 	default:
 		argv = []string{bin, "--interactive"}
 	}
@@ -207,6 +223,15 @@ func (s *Session) spawnChild(rows, cols int) error {
 		"WIS_BASH_INIT_FILE=1",
 		"TERM=xterm-256color",
 	)
+	if s.shell == history.Cmd {
+		// cmd.exe cannot source an init script and cannot escape `$P`
+		// inside its own prompt, so the OSC-6973 markers ride in through
+		// PROMPT. A user-set PROMPT is WRAPPED, not replaced: their prompt
+		// renders verbatim between the markers. The inherited entry is
+		// stripped first — a duplicate key in a CreateProcess block is
+		// ambiguous.
+		cmd.Env = append(stripEnvKey(cmd.Env, "PROMPT"), "PROMPT="+cmdPrompt(os.Getenv("PROMPT")))
+	}
 	if s.shell == history.Zsh {
 		home, _ := os.UserHomeDir()
 		userZdot := os.Getenv("ZDOTDIR")
@@ -236,6 +261,32 @@ func (s *Session) spawnChild(rows, cols int) error {
 func isWSLLauncher(path string) bool {
 	p := strings.ToLower(path)
 	return strings.Contains(p, `\windows\system32\`) || strings.Contains(p, `\windowsapps\`)
+}
+
+// cmdPrompt composes cmd.exe's PROMPT carrying the OSC-6973 markers the
+// tracker needs: prompt start, CWDRAW (cmd's $P prints the path itself),
+// the user's prompt (default `$P$G `), prompt end. cmd's PROMPT syntax:
+// `$E` = ESC, `$P` = path, `$G` = `>`. OSC sequences are terminated with
+// ST (`$E\`) — cmd has no BEL escape, and the scanner accepts both.
+func cmdPrompt(user string) string {
+	if user == "" {
+		user = "$P$G "
+	}
+	return "$E]6973;PS$E\\" + "$E]6973;CWDRAW;$P$E\\" + user + "$E]6973;PE$E\\"
+}
+
+// stripEnvKey removes KEY=... entries (case-insensitive) so an appended
+// replacement wins; a CreateProcess block with duplicate keys is
+// resolved inconsistently by the child.
+func stripEnvKey(env []string, key string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if len(e) > len(key) && strings.EqualFold(e[:len(key)], key) && e[len(key)] == '=' {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func (s *Session) run() int {

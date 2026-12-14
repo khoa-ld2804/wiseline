@@ -26,7 +26,7 @@ what is on your command line.
 | Subcommand / option / arg completion, quoting on accept | working |
 | Generators (git branches, cargo, rustup, …), filepaths/folders/history templates | working |
 | Usage-ranked history (count × recency) | working |
-| Windows ConPTY session (pwsh + Git Bash, `v0.1.0-alpha.2+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
+| Windows ConPTY session (pwsh + Git Bash + cmd, `v0.1.0-alpha.2+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
 | npm/zoxide/docker curated generators | stage 4 |
 
 Prebuilt binaries (linux/darwin/windows, hermetic container builds):
@@ -43,8 +43,8 @@ wis init bash --install-rc    # auto-wrap every interactive bash
 ## CLI
 
 ```
-wis start [--shell bash|zsh|fish] [--ui ghost|popup|hybrid]
-wis init <shell> [--install-rc]
+wis start [--shell bash|zsh|fish|pwsh|cmd] [--ui ghost|popup|hybrid]
+wis init <shell> [--install-rc]                     # bash zsh fish pwsh (cmd: no rc — use `wis start --shell cmd`)
 wis complete '<line>' [--text] [--cwd DIR]      # offline query (JSON or ghost tail)
 wis specs list [--plain]
 wis doctor

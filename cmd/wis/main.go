@@ -20,14 +20,14 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/suggest"
 )
 
-const version = "0.1.0-alpha.3"
+const version = "0.1.0-alpha.4"
 
 func usage() string {
 	return strings.TrimSpace(`
 wis — IDE-style shell autocomplete (no Node runtime)
 
 Usage:
-  wis start [--shell bash|zsh|fish|pwsh] [--ui ghost|popup|hybrid]  wrap a shell session
+  wis start [--shell bash|zsh|fish|pwsh|cmd] [--ui ghost|popup|hybrid]  wrap a shell session
   wis init <shell> [--install-rc]                             print / install the rc snippet
                                                              shells: bash zsh fish pwsh (pwsh: auto-wraps every
                                                              new PowerShell window; falls back to plain shell if wis breaks)
@@ -159,6 +159,13 @@ func cmdInit(args []string) {
 		shell = parseShell(rest[0])
 	}
 	snippet := initSnippet(shell)
+	if shell == history.Cmd {
+		// cmd has no rc file: its integration is the PROMPT marker
+		// injection `wis start` applies itself (AutoRun registry keys
+		// would be the only hook, and writing those is invasive).
+		fmt.Fprintln(os.Stderr, "wis: cmd has no rc file — start it with: wis start --shell cmd")
+		os.Exit(1)
+	}
 	if !installRC {
 		fmt.Print(snippet)
 		return
@@ -470,6 +477,8 @@ func historyCandidates(shell history.Shell) string {
 		return filepath.Join(home, ".zsh_history")
 	case history.Fish:
 		return filepath.Join(home, ".local", "share", "fish", "fish_history")
+	case history.Cmd:
+		return "" // cmd.exe keeps no persistent history file
 	default:
 		return filepath.Join(home, ".bash_history")
 	}

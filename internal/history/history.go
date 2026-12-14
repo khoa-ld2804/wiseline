@@ -278,6 +278,9 @@ func candidates(shell Shell) []string {
 		out = append(out,
 			filepath.Join(home, ".local", "share", "fish", "fish_history"),
 			filepath.Join(home, ".config", "fish", "fish_history"))
+	case Cmd:
+		// cmd.exe keeps no persistent history file (doskey macros only);
+		// HISTFILE above stays the single candidate.
 	default: // bash and everything posix-ish
 		out = append(out, filepath.Join(home, ".bash_history"))
 	}

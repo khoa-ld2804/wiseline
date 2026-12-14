@@ -120,3 +120,24 @@ re-arms).
 
 Same architecture, `std.posix` PTY/termios, hand-rolled ANSI, `std.json`,
 C zstd. Acceptance = identical output on the Go parity corpus.
+
+## cmd.exe session completion (2026-12-14)
+
+`--shell cmd` used to spawn `cmd.exe --interactive` (unknown flag, no
+markers — a dead session). Finished per the zig repo's WINDOWS-PLAN:
+
+- lookup: `ComSpec` first, PATH second;
+- argv: bare `cmd.exe`, no flags;
+- prompt tracking without an init script: the OSC-6973 markers ride in
+  through `PROMPT` (`$E]6973;PS$E\ … CWDRAW;$P … PE`, ST-terminated —
+  cmd has no BEL escape). A user-set PROMPT is wrapped between the
+  markers, never replaced; the inherited entry is stripped first
+  (duplicate keys in a CreateProcess block are ambiguous);
+- `wis init cmd` says so instead of printing an empty snippet; `wis
+  doctor` shows no history file for cmd.
+
+Verified: `session_cmdprompt_test.go` (composition, wrap, strip, and the
+composed prompt fed through the real term.Scanner → S/C/E events with
+the raw cwd payload); `go vet`, linux/darwin/windows builds, and the
+`WIS_E2E=1` PTY e2e stay green. Runtime on a Windows box pending, as
+with the rest of the ConPTY session.
