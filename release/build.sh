@@ -11,15 +11,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Container runtime: docker if present, else podman. Their CLI surface is
+# identical for everything this script uses.
+RUNTIME="$(command -v docker || command -v podman)"
+
 ZIG_DIR="${ZIG_DIR:-$HOME/.local/lib/zig-0.17.1}"
 VERSION="$(grep -o '0\.1\.0[^\"]*' src/main.zig | head -1)"
 IMAGE="wiseline-zig-builder"
 
 # One-time builder image: the toolchain baked in, so release builds need
 # nothing mounted but the source tree (SELinux-clean on Fedora).
-if ! podman image exists "$IMAGE"; then
+if ! "$RUNTIME" image exists "$IMAGE"; then
   tar -caf release/zig.tar.zst -I zstd -C "$(dirname "$ZIG_DIR")" "$(basename "$ZIG_DIR")"
-  podman build -t "$IMAGE" release
+  "$RUNTIME" build -t "$IMAGE" release
   rm release/zig.tar.zst
 fi
 
@@ -40,7 +44,7 @@ for entry in "${TARGETS[@]}"; do
   [[ "$artifact" == windows-* ]] && ext=".exe"
 
   echo "==> $zig_target (artifact: $artifact)"
-  podman run --rm \
+  "$RUNTIME" run --rm \
     -v "$PWD:/src:Z" \
     -w /src \
     "$IMAGE" \

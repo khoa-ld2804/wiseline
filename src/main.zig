@@ -149,11 +149,15 @@ fn rawWrite(fd: i32, bytes: []const u8) void {
                 overlapped: ?*anyopaque,
             ) callconv(.winapi) i32;
         };
-        const handle = W.GetStdHandle(fd);
+        // KEY: GetStdHandle takes the pseudo-constants -10/-11/-12, NOT
+        // Unix fds — passing 1/2 yields an invalid handle and WriteFile
+        // silently writes nothing. That was the "prints nothing on
+        // Windows" bug.
+        const h = W.GetStdHandle(if (fd == 1) -11 else -12) orelse return;
         var off: usize = 0;
         while (off < bytes.len) {
             var n: u32 = 0;
-            if (W.WriteFile(handle, bytes.ptr + off, @intCast(bytes.len - off), &n, null) == 0 or n == 0) return;
+            if (W.WriteFile(h, bytes.ptr + off, @intCast(bytes.len - off), &n, null) == 0 or n == 0) return;
             off += n;
         }
         return;
