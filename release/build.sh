@@ -30,12 +30,12 @@ fi
 TARGETS=(
   "x86_64-linux   linux-amd64"
   "x86_64-windows windows-amd64"
-  "aarch64-macos  darwin-arm64"
-  "x86_64-macos   darwin-amd64"
+  "aarch64-macos  macos-arm64"
+  "x86_64-macos   macos-amd64"
 )
 
 mkdir -p dist
-rm -f dist/wis-zig_* dist/sha256sums.txt
+rm -f dist/wiseline-zig_* dist/sha256sums.txt
 
 for entry in "${TARGETS[@]}"; do
   set -- $entry
@@ -49,13 +49,13 @@ for entry in "${TARGETS[@]}"; do
     -w /src \
     "$IMAGE" \
     zig build-exe -OReleaseFast -lc \
-      -femit-bin="dist/wis-zig_${VERSION}_${artifact}${ext}" \
+      -femit-bin="dist/wiseline-zig_${VERSION}_${artifact}${ext}" \
       -target "$zig_target" src/main.zig
 
-  chmod +x "dist/wis-zig_${VERSION}_${artifact}${ext}"
+  chmod +x "dist/wiseline-zig_${VERSION}_${artifact}${ext}"
 done
 
 cd dist
-sha256sum wis-zig_* > sha256sums.txt
+sha256sum wiseline-zig_* > sha256sums.txt
 echo "==> artifacts:"
 ls -la
