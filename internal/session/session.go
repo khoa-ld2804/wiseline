@@ -143,10 +143,24 @@ func scriptsDir() string {
 	return root
 }
 
+// termSize reads the terminal size from stdout first: Windows can only
+// query the screen buffer through an output handle. Falls back to stdin.
+func termSize() (width, height int, err error) {
+	if width, height, err = xterm.GetSize(int(os.Stdout.Fd())); err == nil {
+		return width, height, nil
+	}
+	return xterm.GetSize(int(os.Stdin.Fd()))
+}
+
 // spawnChild starts the shell under a PTY with the integration applied.
 func (s *Session) spawnChild(rows, cols int) error {
 	scripts := scriptsDir()
 	bin, err := exec.LookPath(string(s.shell))
+	if err == nil && runtime.GOOS == "windows" && s.shell == history.Bash && isWSLLauncher(bin) {
+		// System32\bash.exe and the WindowsApps alias start WSL, not Git
+		// Bash; fall through to the Git candidates below.
+		err = exec.ErrNotFound
+	}
 	if err != nil && runtime.GOOS == "windows" {
 		// Git Bash and PowerShell often live off-PATH; try the usual
 		// suspects before giving up.
@@ -218,6 +232,12 @@ func (s *Session) spawnChild(rows, cols int) error {
 	return nil
 }
 
+// isWSLLauncher reports whether a bash.exe path is the WSL launcher.
+func isWSLLauncher(path string) bool {
+	p := strings.ToLower(path)
+	return strings.Contains(p, `\windows\system32\`) || strings.Contains(p, `\windowsapps\`)
+}
+
 func (s *Session) run() int {
 	fd := int(os.Stdin.Fd())
 	ws, err := xterm.GetState(fd)
@@ -225,7 +245,9 @@ func (s *Session) run() int {
 		fmt.Fprintln(os.Stderr, "wis: start from an interactive terminal")
 		return 1
 	}
-	width, height, err := xterm.GetSize(fd)
+	restoreConsole := prepareConsole()
+	defer restoreConsole()
+	width, height, err := termSize()
 	if err != nil || width <= 0 || height <= 0 {
 		width, height = 80, 24
 	}
@@ -317,7 +339,7 @@ func (s *Session) run() int {
 			// drain the exited pty briefly
 			s.drain()
 		case <-winch:
-			w, h, _ := xterm.GetSize(fd)
+			w, h, _ := termSize()
 			_ = resizePTY(s.pty, h, w)
 			s.tracker.Resize(h, w)
 			s.renderer.Clear(&s.outBuf)

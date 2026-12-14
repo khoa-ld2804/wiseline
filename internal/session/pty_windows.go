@@ -21,7 +21,6 @@ import (
 	"time"
 	"unsafe"
 
-	xterm "golang.org/x/term"
 	"golang.org/x/sys/windows"
 )
 
@@ -48,12 +47,14 @@ func startPTY(cmd *exec.Cmd, rows, cols int) (io.ReadWriteCloser, error) {
 	// Pipe ends we hand to the pseudoconsole: it consumes inR (reads
 	// child input from it) and outW (writes child output to it). The
 	// parent keeps inW and outR.
+	// Not inheritable: the child talks to the pseudoconsole, never to these
+	// pipes. An inherited parent end would keep the output pipe open after
+	// the shell exits, so reads would never see EOF.
 	var inR, inW, outR, outW windows.Handle
-	sa := &windows.SecurityAttributes{InheritHandle: 1}
-	if err := windows.CreatePipe(&inR, &inW, sa, 0); err != nil {
+	if err := windows.CreatePipe(&inR, &inW, nil, 0); err != nil {
 		return nil, fmt.Errorf("conpty: input pipe: %w", err)
 	}
-	if err := windows.CreatePipe(&outR, &outW, sa, 0); err != nil {
+	if err := windows.CreatePipe(&outR, &outW, nil, 0); err != nil {
 		return nil, fmt.Errorf("conpty: output pipe: %w", err)
 	}
 
@@ -73,35 +74,46 @@ func startPTY(cmd *exec.Cmd, rows, cols int) (io.ReadWriteCloser, error) {
 		return nil, fmt.Errorf("conpty: attribute list: %w", err)
 	}
 	defer al.Delete()
+	// KEY: this attribute's value is the HPCON itself, not a pointer to it
+	// (a pointer gives the child an invalid console: it dies with
+	// 0xC0000142). Reinterpret the handle bits as the pointer argument.
 	if err := al.Update(windows.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-		unsafe.Pointer(&hpc), unsafe.Sizeof(hpc)); err != nil {
+		*(*unsafe.Pointer)(unsafe.Pointer(&hpc)), unsafe.Sizeof(hpc)); err != nil {
 		windows.ClosePseudoConsole(hpc)
 		return nil, fmt.Errorf("conpty: pseudoconsole attribute: %w", err)
 	}
 
 	siex := windows.StartupInfoEx{ProcThreadAttributeList: al.List()}
 	siex.Cb = uint32(unsafe.Sizeof(siex))
+	// Null std handles + STARTF_USESTDHANDLES: the child gets the
+	// pseudoconsole for all three. Without it a redirected parent stderr is
+	// handed down, and bash with a non-tty stderr starts non-interactive
+	// (no prompt, no --init-file).
+	siex.Flags = windows.STARTF_USESTDHANDLES
 
-	// Command line + environment block (UTF-16, NUL-separated,
-	// double-NUL-terminated), argv properly escaped.
-	cmdline, err := windows.UTF16FromString(strings.Join(escapeArgs(cmd.Args), " ") + "\x00")
+	// Command line + environment block, argv properly escaped. KEY:
+	// UTF16FromString appends the terminating NUL itself and rejects any
+	// NUL inside the string with EINVAL, so the block is built entry by entry.
+	cmdline, err := windows.UTF16PtrFromString(strings.Join(escapeArgs(cmd.Args), " "))
 	if err != nil {
 		windows.ClosePseudoConsole(hpc)
-		return nil, err
+		return nil, fmt.Errorf("conpty: command line: %w", err)
 	}
 	env := cmd.Env
 	if env == nil {
 		env = os.Environ()
 	}
-	envBlock, err := windows.UTF16FromString(strings.Join(env, "\x00") + "\x00\x00")
+	envBlock, err := envBlockOf(env)
 	if err != nil {
 		windows.ClosePseudoConsole(hpc)
-		return nil, err
+		return nil, fmt.Errorf("conpty: environment: %w", err)
 	}
 
+	// bInheritHandles false: the pseudoconsole attribute supplies the
+	// child's console; the block is UTF-16, which CreateProcess must be told.
 	var pi windows.ProcessInformation
-	err = windows.CreateProcess(nil, &cmdline[0], nil, nil, true,
-		windows.EXTENDED_STARTUPINFO_PRESENT, &envBlock[0], nil,
+	err = windows.CreateProcess(nil, cmdline, nil, nil, false,
+		windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, envBlock, nil,
 		&siex.StartupInfo, &pi)
 	if err != nil {
 		windows.ClosePseudoConsole(hpc)
@@ -110,8 +122,13 @@ func startPTY(cmd *exec.Cmd, rows, cols int) (io.ReadWriteCloser, error) {
 	windows.CloseHandle(pi.Thread)
 
 	// Hand the process to exec.Cmd so Wait()/exit-code plumbing stays
-	// shared. On Windows FindProcess never fails; it wraps the handle.
-	proc, _ := os.FindProcess(int(pi.Process))
+	// shared. FindProcess takes the PID and opens its own handle.
+	proc, err := os.FindProcess(int(pi.ProcessId))
+	windows.CloseHandle(pi.Process)
+	if err != nil {
+		windows.ClosePseudoConsole(hpc)
+		return nil, fmt.Errorf("conpty: open child process: %w", err)
+	}
 	cmd.Process = proc
 
 	return &conPTY{
@@ -121,6 +138,24 @@ func startPTY(cmd *exec.Cmd, rows, cols int) (io.ReadWriteCloser, error) {
 	}, nil
 }
 
+// envBlockOf builds a CreateProcess environment block: each KEY=VALUE as
+// NUL-terminated UTF-16, plus one more NUL ending the block.
+func envBlockOf(env []string) (*uint16, error) {
+	var block []uint16
+	for _, kv := range env {
+		u, err := windows.UTF16FromString(kv)
+		if err != nil {
+			return nil, err
+		}
+		block = append(block, u...)
+	}
+	block = append(block, 0)
+	if len(block) == 1 { // an empty block still needs two NULs
+		block = append(block, 0)
+	}
+	return &block[0], nil
+}
+
 // escapeArgs applies the Windows argv quoting rules to every argument.
 func escapeArgs(argv []string) []string {
 	out := make([]string, len(argv))
@@ -128,6 +163,37 @@ func escapeArgs(argv []string) []string {
 		out[i] = syscall.EscapeArg(a)
 	}
 	return out
+}
+
+// cpUTF8 is the UTF-8 console code page (x/sys/windows has no constant).
+const cpUTF8 = 65001
+
+// prepareConsole switches the console to what the session speaks: VT
+// sequences on output and UTF-8 both ways (a CP932 or CP437 console would
+// garble the box drawing and icons). The returned func restores it all;
+// code pages belong to the console, so they would otherwise outlive wis.
+func prepareConsole() func() {
+	out := windows.Handle(os.Stdout.Fd())
+	var mode uint32
+	haveMode := windows.GetConsoleMode(out, &mode) == nil
+	if haveMode {
+		_ = windows.SetConsoleMode(out, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+	}
+	inCP, inErr := windows.GetConsoleCP()
+	outCP, outErr := windows.GetConsoleOutputCP()
+	_ = windows.SetConsoleCP(cpUTF8)
+	_ = windows.SetConsoleOutputCP(cpUTF8)
+	return func() {
+		if haveMode {
+			_ = windows.SetConsoleMode(out, mode)
+		}
+		if inErr == nil {
+			_ = windows.SetConsoleCP(inCP)
+		}
+		if outErr == nil {
+			_ = windows.SetConsoleOutputCP(outCP)
+		}
+	}
 }
 
 // resizePTY pushes a size change into the pseudoconsole.
@@ -153,7 +219,7 @@ func resizeSignal() (<-chan struct{}, func()) {
 				return
 			case <-time.After(250 * time.Millisecond):
 			}
-			w, h, err := xterm.GetSize(int(os.Stdin.Fd()))
+			w, h, err := termSize()
 			if err != nil {
 				continue
 			}

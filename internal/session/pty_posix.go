@@ -23,6 +23,9 @@ func startPTY(cmd *exec.Cmd, rows, cols int) (io.ReadWriteCloser, error) {
 	return pty.StartWithSize(cmd, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
 }
 
+// prepareConsole: a POSIX terminal already speaks VT and UTF-8.
+func prepareConsole() func() { return func() {} }
+
 // resizePTY pushes a size change into the PTY.
 func resizePTY(p io.ReadWriteCloser, rows, cols int) error {
 	f, ok := p.(*os.File)
