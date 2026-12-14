@@ -2,15 +2,19 @@
 //! Simple text output first; JSON `complete` output comes later.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const wisc_registry = @import("spec/wisc_registry.zig");
 const suggest = @import("suggest.zig");
+const config_mod = @import("config.zig");
+const platform = @import("platform/platform.zig");
 
-const version = "0.1.0-alpha.2";
+const version = "0.1.0-alpha.3";
 
 const usage =
     \\wis-zig — IDE-style shell autocomplete (Zig port)
     \\
     \\Usage:
+    \\  wis-zig start [--shell bash|zsh|fish|pwsh] [--ui ghost|popup|hybrid]  wrap a shell session
     \\  wis-zig complete '<line>' [--text]      offline completion query
     \\  wis-zig specs list [--plain]            list bundled spec names
     \\  wis-zig --version | -v                  print version
@@ -24,11 +28,11 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
     const alloc = arena.allocator();
 
     const argv = init.args.toSlice(alloc) catch return 1;
-    const args = argv[if (argv.len > 0) 1 else 0..]; // skip program name
+    var args = argv[if (argv.len > 0) 1 else 0..]; // skip program name
 
+    // Go main(): no args means `start` (bare wis wraps a session).
     if (args.len == 0) {
-        print(usage);
-        return 0;
+        args = &.{"start"};
     }
     if (std.mem.eql(u8, args[0], "-v") or std.mem.eql(u8, args[0], "--version")) {
         print("wis-zig " ++ version ++ "\n");
@@ -48,9 +52,115 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         eprint("wis-zig: unknown specs subcommand\n");
         return 2;
     }
+    if (std.mem.eql(u8, args[0], "start")) {
+        return cmdStart(alloc, args[1..]);
+    }
     eprint("wis-zig: unknown command\n");
     print(usage);
     return 2;
+}
+
+/// flagValue scans for `--name value` / `--name=value`, returning the value
+/// and the remaining args (Go flagValue).
+fn flagValue(args: []const []const u8, names: []const []const u8) struct { value: ?[]const u8, rest: []const []const u8 } {
+    for (args, 0..) |a, i| {
+        for (names) |n| {
+            if (std.mem.eql(u8, a, n) and i + 1 < args.len) {
+                var rest: std.ArrayListUnmanaged([]const u8) = .empty;
+                rest.appendSlice(std.heap.c_allocator, args[0..i]) catch return .{ .value = null, .rest = args };
+                rest.appendSlice(std.heap.c_allocator, args[i + 2 ..]) catch return .{ .value = null, .rest = args };
+                return .{ .value = args[i + 1], .rest = rest.items };
+            }
+            if (std.mem.startsWith(u8, a, n) and a.len > n.len and a[n.len] == '=') {
+                var rest: std.ArrayListUnmanaged([]const u8) = .empty;
+                rest.appendSlice(std.heap.c_allocator, args[0..i]) catch return .{ .value = null, .rest = args };
+                rest.appendSlice(std.heap.c_allocator, args[i + 1 ..]) catch return .{ .value = null, .rest = args };
+                return .{ .value = a[n.len + 1 ..], .rest = rest.items };
+            }
+        }
+    }
+    return .{ .value = null, .rest = args };
+}
+
+/// detectShell — Go cmd/wis detectShell: the running shell's version env,
+/// then $SHELL, then the platform default.
+fn detectShell() platform.ShellKind {
+    if (envNonEmpty("FISH_VERSION")) return .fish;
+    if (envNonEmpty("ZSH_VERSION")) return .zsh;
+    if (envNonEmpty("BASH_VERSION")) return .bash;
+    var buf: [128]u8 = undefined;
+    if (getEnv("SHELL", &buf)) |sh| {
+        var base = std.fs.path.basename(sh);
+        if (std.mem.endsWith(u8, base, ".exe")) base = base[0 .. base.len - 4];
+        if (std.ascii.eqlIgnoreCase(base, "bash")) return .bash;
+        if (std.ascii.eqlIgnoreCase(base, "zsh")) return .zsh;
+        if (std.ascii.eqlIgnoreCase(base, "fish")) return .fish;
+        if (std.ascii.eqlIgnoreCase(base, "pwsh")) return .pwsh;
+    }
+    if (builtin.os.tag == .windows) return .pwsh;
+    return .bash;
+}
+
+fn parseShell(name: ?[]const u8) platform.ShellKind {
+    const n = name orelse return detectShell();
+    if (n.len == 0) return detectShell();
+    if (std.ascii.eqlIgnoreCase(n, "bash")) return .bash;
+    if (std.ascii.eqlIgnoreCase(n, "zsh")) return .zsh;
+    if (std.ascii.eqlIgnoreCase(n, "fish")) return .fish;
+    if (std.ascii.eqlIgnoreCase(n, "pwsh") or std.ascii.eqlIgnoreCase(n, "powershell")) return .pwsh;
+    // Go passes unknown names through as history.Shell(name); the Zig
+    // ShellKind enum cannot carry arbitrary names — default to bash.
+    return .bash;
+}
+
+fn getEnv(name: []const u8, buf: []u8) ?[]const u8 {
+    if (name.len >= buf.len) return null;
+    var nbuf: [64]u8 = undefined;
+    @memcpy(nbuf[0..name.len], name);
+    nbuf[name.len] = 0;
+    const v = std.c.getenv(nbuf[0..name.len :0].ptr) orelse return null;
+    const val = std.mem.span(v);
+    if (val.len >= buf.len) return null;
+    @memcpy(buf[0..val.len], val);
+    return buf[0..val.len];
+}
+
+fn envNonEmpty(name: []const u8) bool {
+    var buf: [64]u8 = undefined;
+    const v = getEnv(name, &buf) orelse return false;
+    return v.len > 0;
+}
+
+/// cmdStart — Go cmdStart: re-entry guard, flag parsing, config load, run.
+fn cmdStart(alloc: std.mem.Allocator, args: []const []const u8) u8 {
+    if (config_mod.active()) {
+        print("wiseline session [live]\n");
+        return 0;
+    }
+    const ui_r = flagValue(args, &.{"--ui"});
+    const shell_r = flagValue(ui_r.rest, &.{ "--shell", "-s" });
+    var cfg = config_mod.load(alloc);
+    if (ui_r.value) |u| {
+        if (u.len > 0) cfg.ui = u;
+    }
+    const shell = parseShell(shell_r.value);
+    if (hasFlag(shell_r.rest, "-V")) {
+        var buf: [128]u8 = undefined;
+        const msg = std.fmt.bufPrint(&buf, "wis-zig: ui={s} shell={s}\n", .{ cfg.ui, shellNameOf(shell) }) catch "";
+        eprint(msg);
+    }
+    if (builtin.os.tag == .windows) {
+        // session.zig's poll loop is POSIX-only for now (windows.zig itself
+        // is ConPTY-ready; the loop needs a WaitForSingleObject port).
+        eprint("wis-zig: start is POSIX-only in this build\n");
+        return 1;
+    }
+    const session = @import("session.zig");
+    return session.run(alloc, &cfg, shell);
+}
+
+fn shellNameOf(shell: platform.ShellKind) []const u8 {
+    return @tagName(shell);
 }
 
 fn hasFlag(args: []const []const u8, name: []const u8) bool {
@@ -186,4 +296,6 @@ test {
     _ = @import("spec/filter.zig");
     _ = @import("spec/resolver.zig");
     _ = @import("suggest.zig");
+    _ = @import("config.zig");
+    _ = @import("session.zig");
 }

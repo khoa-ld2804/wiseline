@@ -22,6 +22,10 @@ pub const Completion = struct {
 pub const Engine = struct {
     registry: *wisc_registry.Registry,
 
+    /// Tokenizer flavor (Go Engine.Shell). The offline CLI leaves it .posix;
+    /// the session sets it from the wrapped shell (fish completion rules).
+    flavor: parser.ShellFlavor = .posix,
+
     /// Computes suggestions for a command line.
     ///
     /// KEY: matching is case-insensitive everywhere, but the final sort puts
@@ -29,7 +33,7 @@ pub const Engine = struct {
     /// so typing -l ranks -l above -L — the ghost is always the spelling you
     /// typed.
     pub fn completion(e: Engine, alloc: Allocator, line: []const u8) !Completion {
-        const tokens = try parser.parseCommandFor(alloc, line, .posix);
+        const tokens = try parser.parseCommandFor(alloc, line, e.flavor);
         var active_token: ?parser.CommandToken = null;
         if (tokens.len > 0 and !tokens[tokens.len - 1].complete)
             active_token = tokens[tokens.len - 1];
