@@ -37,24 +37,39 @@ Prebuilt binaries (linux/windows/darwin, hermetic container builds):
 **Linux / macOS / Git Bash — one command.** Downloads the release asset for
 your OS/CPU (Git Bash / MSYS2 gets `windows-amd64.exe`), verifies its SHA-256
 checksum, installs `wis` to `~/.local/bin` (`%LOCALAPPDATA%\Programs\wis\wis.exe`
-on Windows), and adds that directory to PATH in existing bash/zsh/fish rc files:
+on Windows), adds that directory to PATH, and wires shells found (bash, zsh,
+fish; Windows also PowerShell 7 and the Windows Terminal Command Prompt
+profile through `install.ps1`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh
 ```
 
-Flags: `--version X`, `--bin-dir DIR`. Env: `WIS_VERSION`, `WIS_BIN_DIR`.
-Then run `wis start --shell bash` (or `zsh` / `fish`) to wrap a session.
+Each wired rc gets a backed-up `# >>> wiseline >>> … # <<< wiseline <<<`
+block that runs `WIS_WRAPPED=1 wis start --shell <shell>` only in interactive
+terminals; `WIS_OFF=1` skips it. Flags: `--version X`, `--bin-dir DIR`,
+`--wire`, `--no-wire`, `--uninstall`. Env: `WIS_VERSION`, `WIS_BIN_DIR`,
+`WIS_NO_WIRE=1`, `WIS_UNINSTALL=1`.
 
-**Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`
-and adds it to your user PATH:
+Unwire later:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh -s -- --uninstall
+```
+
+**Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`,
+adds it to your user PATH, and wires PowerShell 7, Git Bash, and the Windows
+Terminal Command Prompt profile (never the cmd AutoRun key):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.ps1 | iex"
 ```
 
-Flags: `-Version X`, `-BinDir DIR`. Prebuilt assets cover `linux-amd64`,
-`macos-amd64`, `macos-arm64`, and `windows-amd64`.
+Flags: `-Version X`, `-BinDir DIR`, `-Wire`, `-NoWire`, `-Uninstall`.
+`--shell pwsh` requires PowerShell 7 (`pwsh.exe`); Windows PowerShell 5.1 is
+not supported — use `--shell pwsh` when installed, or `--shell cmd` / Git Bash.
+Prebuilt assets cover `linux-amd64`, `macos-amd64`, `macos-arm64`, and
+`windows-amd64`.
 
 ## Build & run
 

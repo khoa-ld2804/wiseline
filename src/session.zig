@@ -133,6 +133,16 @@ pub fn run(alloc: Allocator, cfg: *const config_mod.Config, shell: platform.Shel
         fdWriteAll(2, "wis-zig: start from an interactive terminal\n");
         return 1;
     }
+    if (builtin.os.tag == .windows) {
+        if (shell == .powershell) {
+            fdWriteAll(2, "wis-zig: Windows PowerShell 5.1 is not supported — use --shell pwsh (PowerShell 7) or --shell cmd\n");
+            return 1;
+        }
+        if (shell == .pwsh and lookPath(std.heap.c_allocator, "pwsh") == null) {
+            fdWriteAll(2, "wis-zig: PowerShell 7 (pwsh.exe) not found — install PowerShell 7 or use --shell cmd\n");
+            return 1;
+        }
+    }
     var size = platform.Terminal.getSize() catch platform.Size{ .rows = 24, .cols = 80 };
     if (size.cols == 0 or size.rows == 0) size = .{ .rows = 24, .cols = 80 };
 
@@ -1316,7 +1326,11 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
                     if (win_impl.findGitBash(s.alloc) catch null) |gb| bin = gb;
                 }
             },
-            .pwsh, .powershell => bin = lookPath(s.alloc, "powershell"),
+            .pwsh => {
+                // No powershell.exe fallback: Windows PowerShell 5.1 is rejected
+                // cleanly above, and pwsh 7 missing errors before spawn.
+            },
+            .powershell => {},
             .cmd => {
                 // ComSpec is the canonical cmd.exe location; a stripped
                 // PATH is the fallback.
@@ -1374,6 +1388,7 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
         "WISTERM=1",
         "WISELINE=1",
         "WIS_BASH_INIT_FILE=1",
+        "WIS_WRAPPED=1",
         "TERM=xterm-256color",
     });
     // cmd.exe cannot source an init script, so the OSC-6973 markers ride

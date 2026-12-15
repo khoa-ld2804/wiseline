@@ -108,7 +108,8 @@ fn parseShell(name: ?[]const u8) platform.ShellKind {
     if (std.ascii.eqlIgnoreCase(n, "bash")) return .bash;
     if (std.ascii.eqlIgnoreCase(n, "zsh")) return .zsh;
     if (std.ascii.eqlIgnoreCase(n, "fish")) return .fish;
-    if (std.ascii.eqlIgnoreCase(n, "pwsh") or std.ascii.eqlIgnoreCase(n, "powershell")) return .pwsh;
+    if (std.ascii.eqlIgnoreCase(n, "pwsh")) return .pwsh;
+    if (std.ascii.eqlIgnoreCase(n, "powershell")) return .powershell;
     if (std.ascii.eqlIgnoreCase(n, "cmd") or std.ascii.eqlIgnoreCase(n, "cmd.exe")) return .cmd;
     // Go passes unknown names through as history.Shell(name); the Zig
     // ShellKind enum cannot carry arbitrary names — default to bash.

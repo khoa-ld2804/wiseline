@@ -73,6 +73,6 @@ for entry in "${TARGETS[@]}"; do
 done
 
 cd dist
-sha256sum wiseline-zig_* > sha256sums.txt
+sha256sum $(printf '%s\n' wiseline-zig_* | grep -v '\.pdb$') > sha256sums.txt
 echo "==> artifacts:"
 ls -la
