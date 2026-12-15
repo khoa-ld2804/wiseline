@@ -4,6 +4,7 @@
 package gen
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -434,8 +435,12 @@ func runScriptGen(ctx context.Context, s *spec.ScriptGen, cwd string) []spec.Sug
 }
 
 // runCommand execs argv with a hard timeout and a 4 MiB output cap; the
-// whole process group is killed on timeout so backgrounded grandchildren
+// whole process tree is killed on timeout so backgrounded grandchildren
 // cannot hold the pipe.
+//
+// KEY: without the tree kill + WaitDelay, `sh -c 'sleep 15 & sleep 15'`
+// with a 500 ms timeout blocked for 15 s: Wait() waits for stdout EOF, and
+// the orphaned grandchild still held the pipe.
 func runCommand(ctx context.Context, argv []string, cwd string, timeout time.Duration) []byte {
 	if len(argv) == 0 {
 		return nil
@@ -448,10 +453,19 @@ func runCommand(ctx context.Context, argv []string, cwd string, timeout time.Dur
 	cmd := exec.CommandContext(cctx, argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Stdin = nil
-	out, err := cmd.Output()
-	if err != nil || cctx.Err() != nil {
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.WaitDelay = 500 * time.Millisecond // stop waiting on pipes a survivor still holds
+	afterStart, release := prepareTree(cmd)
+	defer release()
+	if err := cmd.Start(); err != nil {
 		return nil
 	}
+	afterStart()
+	if err := cmd.Wait(); err != nil || cctx.Err() != nil {
+		return nil
+	}
+	out := stdout.Bytes()
 	if len(out) > maxGeneratorOutput {
 		return nil // over the cap: discard entirely
 	}
