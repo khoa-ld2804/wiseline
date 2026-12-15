@@ -481,6 +481,7 @@ func (s *Session) handlePTY(chunk []byte) {
 			f.Close()
 		}
 	}
+	chunk = stripWin32InputMode(chunk)
 	clean, events := s.scanner.ScanOrdered(chunk)
 	if len(clean) > 0 {
 		// erase-then-forward: our UI must never sit on top of new output
