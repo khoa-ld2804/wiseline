@@ -22,6 +22,12 @@ pub fn main() !void {
     var reg = try bundle.Registry.init(gpa);
     defer reg.deinit();
 
+    // Curated generator fixups: upstream Fig specs define a few dynamic
+    // completions as inline JS custom generators, which static extraction
+    // drops (the corpus never carried them). Re-attach the known ones as
+    // ordinary script generators so BOTH runtimes get them from the corpus.
+    try patchCuratedGenerators(gpa, &reg);
+
     var names = std.ArrayListUnmanaged([]const u8).empty;
     defer names.deinit(gpa);
     var total_raw: usize = 0;
@@ -43,7 +49,7 @@ pub fn main() !void {
     var compressed = std.ArrayListUnmanaged([]const u8).empty;
     defer compressed.deinit(gpa);
     for (blobs.items) |raw| {
-        const z = try flateCompress(gpa, raw);
+        const z = try wisc.flateCompress(gpa, raw);
         try compressed.append(gpa, z);
     }
 
@@ -135,4 +141,34 @@ pub fn main() !void {
     _ = stdout.writeStreamingAll(io, w.buffered()) catch {};
 }
 
+/// Re-attaches dynamic generators that upstream Fig defines as inline JS
+/// functions (custom generators the static extraction could not carry).
+fn patchCuratedGenerators(gpa: std.mem.Allocator, reg: *bundle.Registry) !void {
+    // aws --profile: upstream awsProfileGenerator =
+    //   script ["aws", "configure", "list-profiles"], split lines, fuzzy.
+    if (reg.getSpec(gpa, "aws")) |aws| {
+        for (aws.options) |*o| {
+            if (o.names.len == 0 or !std.mem.eql(u8, o.names[0], "--profile")) continue;
+            for (o.args) |*a| {
+                a.filter_strategy = "fuzzy";
+                const gen: @import("spec/model.zig").Generator = .{
+                    .kind = "script",
+                    .script = .{
+                        .input = .{ .kind = "shell", .script = "aws configure list-profiles" },
+                        .post_process = .{ .kind = "split_lines" },
+                        .timeout_ms = 5000,
+                    },
+                };
+                a.generators = try gpa.dupe(@import("spec/model.zig").Generator, &[_]@import("spec/model.zig").Generator{gen});
+            }
+        }
+    }
+}
+
 /// Patches one index entry's off/len placeholder in the assembled output.
+fn patchEntry(out: []u8, at: u32, off: u32, len: u32) void {
+    var b: [8]u8 = undefined;
+    std.mem.writeInt(u32, b[0..4], off, .little);
+    std.mem.writeInt(u32, b[4..8], len, .little);
+    @memcpy(out[at .. at + 8], &b);
+}
