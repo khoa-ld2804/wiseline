@@ -87,13 +87,13 @@ semantics):
 
 Microsoft printed no output at all for `nx ` and `nx in` (998/1000 valid).
 
-**Pitfall:** Go runs Fig generator scripts on Windows, and scripts like
-`until [[ -f package.json ]] || [[ $PWD = '/' ]]; do cd ..; done` never end
-outside a project directory; on timeout only the outer process dies and the
-msys bash loop keeps a core busy. Two earlier runs were 2–4× slower for
-every engine because of these orphans. The run above reaped orphaned loops
-every 2 s (11 during the run). Zig does not run script generators on
-Windows.
+**Pitfall:** Microsoft inshellisense's JS specs (npm, bun, kamal, ni, …)
+run loops like `until [[ -f package.json ]] || [[ $PWD = '/' ]]; do cd ..;
+done` through bash with the working directory pasted in for `$PWD`, so
+outside a project they never end, and the bash keeps a core busy after the
+query returns. Two earlier runs were 2–4× slower for every engine because of
+these orphans; the run above reaped them every 2 s (11 during the run).
+wiseline's corpus has no such scripts.
 
 ## Build time
 
