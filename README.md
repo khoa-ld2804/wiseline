@@ -66,9 +66,10 @@ wis init bash --install-rc    # auto-wrap every interactive bash
 wis init pwsh --install-rc    # auto-wrap every PowerShell window (Windows)
 ```
 
-Any binary is a static, self-contained file — grab one from
+Clean build time on the reference box: 3.2 s (`GOCACHE` fresh), 0.12 s
+cached. Any binary is a static, self-contained file — grab one from
 [releases](https://github.com/khoa-ld2804/wiseline/releases) if you prefer
-doing it by hand.
+doing it by hand. See `docs/BENCH.md` for the 200-command differential.
 
 ## CLI
 
