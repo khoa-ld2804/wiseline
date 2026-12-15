@@ -144,6 +144,17 @@ pub fn main() !void {
 /// Re-attaches dynamic generators that upstream Fig defines as inline JS
 /// functions (custom generators the static extraction could not carry).
 fn patchCuratedGenerators(gpa: std.mem.Allocator, reg: *bundle.Registry) !void {
+    // node: Microsoft's current spec restricts script filepaths to js/mjs/cjs
+    // via Fig's filepaths({extensions}) generator; the rs snapshot lost it.
+    if (reg.getSpec(gpa, "node")) |node| {
+        for (node.args) |*a| {
+            for (a.generators) |*gen| {
+                if (std.mem.eql(u8, gen.kind, "template") and std.mem.eql(u8, gen.template, "filepaths")) {
+                    gen.extensions = try gpa.dupe([]const u8, &[_][]const u8{ "mjs", "js", "cjs" });
+                }
+            }
+        }
+    }
     // aws --profile: upstream awsProfileGenerator =
     //   script ["aws", "configure", "list-profiles"], split lines, fuzzy.
     if (reg.getSpec(gpa, "aws")) |aws| {

@@ -251,8 +251,8 @@ pub fn suggestionsForArg(
             try out.appendSlice(alloc, got);
         } else if (std.mem.eql(u8, g.kind, "template")) {
             // generator form of a template: folders adds ".."
-            try out.appendSlice(alloc, try templateSuggestions(
-                alloc, g.template, cwd, partial, history, help_subcommands, true,
+            try out.appendSlice(alloc, try templateSuggestionsExt(
+                alloc, g.template, cwd, partial, history, help_subcommands, true, g.extensions,
             ));
         } else if (std.mem.eql(u8, g.kind, "glob")) {
             try out.appendSlice(alloc, runGlob(alloc, g.pattern, cwd));
@@ -282,8 +282,25 @@ pub fn templateSuggestions(
     help_subcommands: []const model.Subcommand,
     via_generator: bool,
 ) ![]model.Suggestion {
-    if (std.mem.eql(u8, tmpl, "filepaths"))
+    return templateSuggestionsExt(alloc, tmpl, cwd, partial, history, help_subcommands, via_generator, &.{});
+}
+
+/// templateSuggestionsExt adds the generator-level extension filter
+/// (Fig's filepaths({extensions}) generator, e.g. node's js/mjs/cjs args).
+pub fn templateSuggestionsExt(
+    alloc: Allocator,
+    tmpl: []const u8,
+    cwd: []const u8,
+    partial: []const u8,
+    history: ?[]const []const u8,
+    help_subcommands: []const model.Subcommand,
+    via_generator: bool,
+    extensions: []const []const u8,
+) ![]model.Suggestion {
+    if (std.mem.eql(u8, tmpl, "filepaths")) {
+        if (extensions.len > 0) return try listExtensionFilepaths(alloc, cwd, partial, extensions);
         return try listPaths(alloc, cwd, partial, false, false);
+    }
     if (std.mem.eql(u8, tmpl, "folders"))
         return try listPaths(alloc, cwd, partial, true, via_generator);
     if (std.mem.eql(u8, tmpl, "history")) {
@@ -414,6 +431,122 @@ pub fn listPaths(
                 .external = true,
             });
         }
+    }
+    return out.items;
+}
+
+/// listExtensionFilepaths mirrors Fig's filepaths generator with extensions:
+/// matching files first (visible, hidden), then folders (visible, hidden),
+/// then ".."; files 76 / folders 60 matches Microsoft inshellisense.
+pub fn listExtensionFilepaths(
+    alloc: Allocator,
+    cwd: []const u8,
+    prefix: []const u8,
+    extensions: []const []const u8,
+) ![]model.Suggestion {
+    const sp = splitPathPrefix(prefix);
+    const base_lower = try alloc.dupe(u8, sp.base);
+    for (base_lower, 0..) |c, i| base_lower[i] = std.ascii.toLower(c);
+
+    var target: []const u8 = cwd;
+    if (sp.dir.len != 0) {
+        const expanded = try expandTilde(alloc, sp.dir);
+        if (std.fs.path.isAbsolute(expanded)) {
+            target = expanded;
+        } else {
+            target = try std.fs.path.join(alloc, &.{ cwd, expanded });
+        }
+    }
+
+    var dir = std.Io.Dir.cwd().openDir(sys_io, target, .{ .iterate = true }) catch return &.{};
+    defer dir.close(sys_io);
+
+    const Row = struct { name: []const u8, is_dir: bool };
+    var file_visible: std.ArrayListUnmanaged(Row) = .empty;
+    var file_hidden: std.ArrayListUnmanaged(Row) = .empty;
+    var dir_visible: std.ArrayListUnmanaged(Row) = .empty;
+    var dir_hidden: std.ArrayListUnmanaged(Row) = .empty;
+
+    var it = dir.iterate();
+    while (it.next(sys_io) catch null) |e| {
+        const name = try alloc.dupe(u8, e.name);
+        var is_dir = e.kind == .directory;
+        if (e.kind == .sym_link) {
+            if (dir.statFile(sys_io, name, .{})) |st| {
+                is_dir = st.kind == .directory;
+            } else |_| {}
+        }
+        if (!is_dir) {
+            var ext_ok = false;
+            for (extensions) |ext| {
+                if (ext.len + 1 <= name.len and name[name.len - ext.len - 1] == '.' and
+                    std.mem.eql(u8, name[name.len - ext.len ..], ext))
+                {
+                    ext_ok = true;
+                    break;
+                }
+            }
+            if (!ext_ok) continue;
+        }
+        const lower = try alloc.dupe(u8, name);
+        for (lower, 0..) |c, i| lower[i] = std.ascii.toLower(c);
+        // Fig's filepaths generator matches by case-insensitive prefix and
+        // hides dotfiles unless the typed basename starts with "." (or is empty).
+        if (!std.mem.startsWith(u8, lower, base_lower)) continue;
+        const hidden = name.len > 0 and name[0] == '.' and
+            !std.mem.eql(u8, name, ".") and !std.mem.eql(u8, name, "..");
+        if (hidden and sp.base.len != 0 and sp.base[0] != '.') continue;
+        const full = try std.fmt.allocPrint(alloc, "{s}{s}", .{ sp.dir, name });
+        const r = Row{ .name = full, .is_dir = is_dir };
+        if (is_dir) {
+            if (hidden) try dir_hidden.append(alloc, r) else try dir_visible.append(alloc, r);
+        } else {
+            if (hidden) try file_hidden.append(alloc, r) else try file_visible.append(alloc, r);
+        }
+    }
+
+    const byName = struct {
+        fn lessThan(_: void, a: Row, b: Row) bool {
+            return std.mem.lessThan(u8, a.name, b.name);
+        }
+    }.lessThan;
+    std.sort.pdq(Row, file_visible.items, {}, byName);
+    std.sort.pdq(Row, file_hidden.items, {}, byName);
+    std.sort.pdq(Row, dir_visible.items, {}, byName);
+    std.sort.pdq(Row, dir_hidden.items, {}, byName);
+
+    var out: std.ArrayListUnmanaged(model.Suggestion) = .empty;
+    for (file_visible.items) |r| try out.append(alloc, .{
+        .name = r.name,
+        .suggestion_type = .file,
+        .priority = 76,
+        .external = true,
+    });
+    for (file_hidden.items) |r| try out.append(alloc, .{
+        .name = r.name,
+        .suggestion_type = .file,
+        .priority = 76,
+        .external = true,
+    });
+    for (dir_visible.items) |r| try out.append(alloc, .{
+        .name = r.name,
+        .suggestion_type = .folder,
+        .priority = 60,
+        .external = true,
+    });
+    for (dir_hidden.items) |r| try out.append(alloc, .{
+        .name = r.name,
+        .suggestion_type = .folder,
+        .priority = 60,
+        .external = true,
+    });
+    if (sp.dir.len == 0 and std.mem.indexOf(u8, "..", base_lower) != null) {
+        try out.append(alloc, .{
+            .name = "..",
+            .suggestion_type = .folder,
+            .priority = 60,
+            .external = true,
+        });
     }
     return out.items;
 }

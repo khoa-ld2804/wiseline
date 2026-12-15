@@ -131,7 +131,8 @@ pub const Engine = struct {
         if (!result.from_option and (trailing_space or completing_option)) {
             for (result.persistent_options) |opt| {
                 if (opt.hidden) continue;
-                // repeat / exclusiveOn / dependsOn gates
+                // repeat / exclusiveOn gates (Microsoft inshellisense shows
+                // dependsOn options regardless of whether the dependency is set)
                 var times_used: usize = 0;
                 for (opt.names) |n| {
                     times_used += filter.countAccepted(result.accepted_option_tokens, n);
@@ -145,16 +146,6 @@ pub const Engine = struct {
                     }
                 }
                 if (excluded) continue;
-                var missing_dep = opt.depends_on.len > 0;
-                if (missing_dep) {
-                    for (opt.depends_on) |d| {
-                        if (filter.optionSatisfied(result.persistent_options, result.accepted_option_tokens, d)) {
-                            missing_dep = false;
-                            break;
-                        }
-                    }
-                }
-                if (missing_dep) continue;
                 if (result.positional_args_consumed and
                     result.subcommand.parser_directives.options_must_precede_arguments) continue;
                 const name = filter.pickPrimary(opt.names, partial) orelse continue;

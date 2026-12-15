@@ -7,7 +7,7 @@
 //! fixed field order, presence bytes instead of tags, DFS tree walk.
 //!
 //! Layout of corpus/wisc.bin:
-//!   "WISC1" magic, u8 version=1
+//!   "WISC1" magic, u8 version=2
 //!   u32 LE index_len, u32 LE spec_count
 //!   index (uncompressed): per spec  u16 name_len, name, u32 blob_off, u32 blob_len
 //!   blob region: per-spec zlib stream; decompressed = serializeSpec record
@@ -16,7 +16,7 @@ const std = @import("std");
 const model = @import("model.zig");
 
 pub const magic = "WISC1";
-pub const version: u8 = 1;
+pub const version: u8 = 2;
 
 pub const Entry = struct {
     name: []const u8,
@@ -303,6 +303,12 @@ fn decodeSug(a: std.mem.Allocator, r: *Reader) DecodeError!model.Suggestion {
 fn decodeGen(a: std.mem.Allocator, r: *Reader) DecodeError!model.Generator {
     var g = model.Generator{};
     g.kind = try r.str(a);
+    const n_ext = try r.readU16();
+    if (n_ext > 0) {
+        const exts = try a.alloc([]const u8, n_ext);
+        for (exts) |*x| x.* = try r.str(a);
+        g.extensions = exts;
+    }
     g.template = try r.str(a);
     g.pattern = try r.str(a);
     g.reader = try r.str(a);
@@ -543,6 +549,7 @@ pub fn encodeSug(a: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), s: mode
 
 pub fn encodeGen(a: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), g: model.Generator) anyerror!void {
     try putStr(a, buf, g.kind);
+    try putStrList(a, buf, g.extensions);
     try putStr(a, buf, g.template);
     try putStr(a, buf, g.pattern);
     try putStr(a, buf, g.reader);

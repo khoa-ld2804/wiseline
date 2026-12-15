@@ -241,6 +241,8 @@ pub const Generator = struct {
     kind: []const u8 = "",
     // kind == "template"
     template: []const u8 = "",
+    // kind == "template" (filepaths): Fig filepaths({extensions})
+    extensions: []const []const u8 = &.{},
     // kind == "glob"
     pattern: []const u8 = "",
     // kind == "project_file"
@@ -280,6 +282,15 @@ pub const Generator = struct {
             };
         }
         g.template = getString(obj, "template");
+        if (obj.get("extensions")) |ev| {
+            if (ev == .array) {
+                var exts: std.ArrayListUnmanaged([]const u8) = .empty;
+                for (ev.array.items) |item| {
+                    if (item == .string) try exts.append(allocator, item.string);
+                }
+                g.extensions = exts.items;
+            }
+        }
         g.pattern = getString(obj, "pattern");
         g.reader = getString(obj, "reader");
         g.path = getString(obj, "path");
