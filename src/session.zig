@@ -9,9 +9,9 @@
 //!   iteration, SIGWINCH sets a flag from the signal handler, the engine
 //!   publishes from a builder thread via a mutex+slot (Go engineReady
 //!   channel semantics), and completion results go through a one-slot
-//!   mutex mailbox (Go resCh) drained by the main loop. The bounded poll
-//!   timeout (8 ms) is what lets the loop check the flag/mailbox without a
-//!   wakeup fd.
+//!   mutex mailbox (Go resCh) drained by the main loop. A self-wakeup pipe
+//!   lets the worker/builder interrupt the bounded 8 ms poll (Go: a channel
+//!   send wakes select); the timeout remains the fallback tick.
 //! - Session-owned strings are duped into `alloc` and freed on replace
 //!   (setOwned); per-response suggestion data lives in the response's own
 //!   arena, swapped (old freed) in applyResponse.
@@ -175,6 +175,12 @@ pub const Session = struct {
     // completion worker thread (joined at exit)
     completion_thread: ?std.Thread = null,
 
+    /// Self-wakeup pipe (posix): completionWorker and engineBuilder write one
+    /// byte so the poll loop leaves its 8 ms tick at once (Go: a channel send
+    /// wakes select). -1 = absent — Windows runWindows keeps its Sleep tick.
+    wake_r: c_int = -1,
+    wake_w: c_int = -1,
+
     // Windows loop plumbing (posix ignores these; its poll loop needs no
     // threads). Reader threads block in ReadFile and hand chunks over
     // through the queues; the waiter publishes the exit code.
@@ -211,6 +217,12 @@ pub const Session = struct {
             return 1;
         };
 
+        // Self-wakeup pipe for the posix poll loop. Created before the builder
+        // thread starts; closed on every exit path (both loops join their
+        // threads before returning, so no writer survives the close).
+        s.openWakePipe();
+        defer s.closeWakePipe();
+
         // KEY: completion data (spec index + history + usage log) builds in
         // the background — the shell is already up and the prompt is visible
         // while this runs. The publish check below brings it into the loop.
@@ -245,11 +257,13 @@ pub const Session = struct {
             defer tick.deinit();
             const ta = tick.allocator();
 
-            // poll [stdin, pty]; the timeout drives the flag/mailbox checks
-            var fds: [2]posix.pollfd = undefined;
+            // poll [stdin, pty, wake]; the timeout is the fallback tick when
+            // nothing is readable (mailbox/engine publish wake it instead).
+            var fds: [3]posix.pollfd = undefined;
             var nfds: usize = 0;
             var stdin_i: ?usize = null;
             var pty_i: ?usize = null;
+            var wake_i: ?usize = null;
             if (!s.stdin_dead) {
                 stdin_i = nfds;
                 fds[nfds] = .{ .fd = posix.STDIN_FILENO, .events = posix.POLL.IN, .revents = 0 };
@@ -260,7 +274,20 @@ pub const Session = struct {
                 fds[nfds] = .{ .fd = s.child.?.master, .events = posix.POLL.IN, .revents = 0 };
                 nfds += 1;
             }
+            if (s.wake_r >= 0) {
+                wake_i = nfds;
+                fds[nfds] = .{ .fd = s.wake_r, .events = posix.POLL.IN, .revents = 0 };
+                nfds += 1;
+            }
             _ = posix.poll(fds[0..nfds], 8) catch {};
+
+            // Self-wakeup: the worker/builder stored a result, so this pass
+            // must run the mailbox + publish checks below without delay.
+            if (wake_i) |i| {
+                if ((fds[i].revents & (posix.POLL.IN | posix.POLL.ERR | posix.POLL.HUP)) != 0) {
+                    s.drainWake();
+                }
+            }
 
             if (winch_pending.swap(false, .seq_cst)) {
                 // resize passthrough
@@ -323,6 +350,72 @@ pub const Session = struct {
                 if (s.completion_thread) |t| t.join();
                 return @intCast(s.exit_code & 0xff);
             }
+        }
+    }
+
+    /// openWakePipe creates the self-wakeup pipe: plain pipe(2) + fcntl so it
+    /// works on every posix target (pipe2 is Linux-only). Both ends are
+    /// non-blocking and close-on-exec — generator children must not inherit
+    /// them. Failure is non-fatal: the loop falls back to its 8 ms tick.
+    fn openWakePipe(s: *Session) void {
+        if (builtin.os.tag == .windows) return;
+        var fds: [2]c_int = undefined;
+        if (c.pipe(&fds) != 0) return;
+        const o_nonblock: c_int = @as(c_int, 1) << @bitOffsetOf(posix.O, "NONBLOCK");
+        const fd_cloexec: c_int = 1; // POSIX FD_CLOEXEC
+        for (fds) |fd| {
+            const flags = c.fcntl(fd, @as(c_int, posix.F.GETFL), @as(c_int, 0));
+            if (flags < 0 or c.fcntl(fd, @as(c_int, posix.F.SETFL), flags | o_nonblock) < 0 or
+                c.fcntl(fd, @as(c_int, posix.F.SETFD), fd_cloexec) < 0)
+            {
+                _ = c.close(fds[0]);
+                _ = c.close(fds[1]);
+                return;
+            }
+        }
+        s.wake_r = fds[0];
+        s.wake_w = fds[1];
+    }
+
+    fn closeWakePipe(s: *Session) void {
+        if (builtin.os.tag == .windows) return;
+        if (s.wake_r >= 0) {
+            _ = c.close(s.wake_r);
+            s.wake_r = -1;
+        }
+        if (s.wake_w >= 0) {
+            _ = c.close(s.wake_w);
+            s.wake_w = -1;
+        }
+    }
+
+    /// wakeMainLoop nudges the poll out of its 8 ms tick (Go: the channel
+    /// send wakes select). A full pipe already means "awake", and a closed
+    /// one is ignored — the tick still delivers the result.
+    fn wakeMainLoop(s: *Session) void {
+        if (builtin.os.tag == .windows) return;
+        if (s.wake_w < 0) return;
+        const b = [1]u8{1};
+        _ = c.write(s.wake_w, &b, 1);
+    }
+
+    /// drainWake consumes every pending wake byte. WouldBlock ends the pass;
+    /// a read of 0 (write end gone) drops the fd from the poll set so a
+    /// permanently-ready pipe cannot spin the loop.
+    fn drainWake(s: *Session) void {
+        if (builtin.os.tag == .windows) return;
+        if (s.wake_r < 0) return;
+        var buf: [64]u8 = undefined;
+        while (true) {
+            const n = c.read(s.wake_r, &buf, buf.len);
+            if (n > 0) continue;
+            if (n == 0) {
+                _ = c.close(s.wake_r);
+                s.wake_r = -1;
+                return;
+            }
+            if (std.c._errno().* == @intFromEnum(posix.E.INTR)) continue;
+            return; // EAGAIN/EWOULDBLOCK, or a broken pipe: nothing left
         }
     }
 
@@ -868,13 +961,13 @@ pub const Session = struct {
             s.alloc.free(line);
             s.alloc.free(cwd);
         }
-        // cwd drives generators (not wired in the Zig engine yet)
+        // cwd drives generators and path templates (Go Completion(line, cwd))
         const arena_box = s.alloc.create(std.heap.ArenaAllocator) catch return;
         arena_box.* = std.heap.ArenaAllocator.init(s.alloc);
         var failed = false;
         var completion = suggest_mod.Completion{};
         if (s.engine) |eng| {
-            completion = eng.completion(arena_box.allocator(), line) catch blk: {
+            completion = eng.completionCwd(arena_box.allocator(), line, cwd) catch blk: {
                 failed = true;
                 break :blk suggest_mod.Completion{};
             };
@@ -894,6 +987,8 @@ pub const Session = struct {
         s.res_mu.lock();
         s.res_slot = .{ .seq = seq, .completion = completion, .typed = typed_copy, .arena = arena_box };
         s.res_mu.unlock();
+        // Wake the main loop out of its poll tick (Go: resCh send).
+        s.wakeMainLoop();
     }
 
     /// takeResponse drains the completion mailbox onto the main loop
@@ -1225,6 +1320,9 @@ fn engineBuilder(s: *Session) void {
     s.engine_mu.lock();
     s.engine_slot = box;
     s.engine_mu.unlock();
+    // Wake the loop so completion is available without waiting the tick
+    // (Go: engineReady send).
+    s.wakeMainLoop();
 }
 
 // ================= spawn =================

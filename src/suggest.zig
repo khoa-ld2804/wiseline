@@ -9,6 +9,7 @@ const parser = @import("spec/parser.zig");
 const filter = @import("spec/filter.zig");
 const resolver = @import("spec/resolver.zig");
 const wisc_registry = @import("spec/wisc_registry.zig");
+const gen = @import("gen.zig");
 
 /// Caps candidates sent to the UI per keystroke.
 const max_suggestions_per_request = 5000;
@@ -26,6 +27,15 @@ pub const Engine = struct {
     /// the session sets it from the wrapped shell (fish completion rules).
     flavor: parser.ShellFlavor = .posix,
 
+    /// cwd generators and path templates run in (Go Completion's cwd param).
+    /// Empty = ".". The offline CLI sets it from --cwd; the session worker
+    /// passes the tracked cwd per request via completionCwd.
+    cwd: []const u8 = "",
+
+    /// In-memory history snapshot (Go Engine.History.Entries()); null =
+    /// offline, which also suppresses the history template.
+    history: ?[]const []const u8 = null,
+
     /// Computes suggestions for a command line.
     ///
     /// KEY: matching is case-insensitive everywhere, but the final sort puts
@@ -33,6 +43,12 @@ pub const Engine = struct {
     /// so typing -l ranks -l above -L — the ghost is always the spelling you
     /// typed.
     pub fn completion(e: Engine, alloc: Allocator, line: []const u8) !Completion {
+        return e.completionCwd(alloc, line, e.cwd);
+    }
+
+    /// completion with the cwd supplied per request (session workers share
+    /// one published Engine, so the tracked cwd cannot live on it).
+    pub fn completionCwd(e: Engine, alloc: Allocator, line: []const u8, cwd: []const u8) !Completion {
         const tokens = try parser.parseCommandFor(alloc, line, e.flavor);
         var active_token: ?parser.CommandToken = null;
         if (tokens.len > 0 and !tokens[tokens.len - 1].complete)
@@ -47,7 +63,7 @@ pub const Engine = struct {
         if (tokens.len == 1 and !trailing_space) {
             suggestions = try e.topLevelNameMatches(alloc, tokens[0].token);
         } else {
-            suggestions = try e.suggestionsFor(alloc, tokens, trailing_space, &active_token);
+            suggestions = try e.suggestionsFor(alloc, line, tokens, trailing_space, &active_token, cwd);
         }
         return .{ .suggestions = suggestions, .active_token = active_token };
     }
@@ -70,7 +86,7 @@ pub const Engine = struct {
         return null;
     }
 
-    fn suggestionsFor(e: Engine, alloc: Allocator, tokens: []parser.CommandToken, trailing_space: bool, active_token: *?parser.CommandToken) ![]model.Suggestion {
+    fn suggestionsFor(e: Engine, alloc: Allocator, line: []const u8, tokens: []parser.CommandToken, trailing_space: bool, active_token: *?parser.CommandToken, cwd: []const u8) ![]model.Suggestion {
         const cmd = tokens[0].token;
         const root = e.registry.getSpec(alloc, cmd) orelse return &.{};
 
@@ -155,9 +171,25 @@ pub const Engine = struct {
             }
         }
 
-        // Arg-driven suggestions. (Generators/file templates are not wired
-        // into the text CLI yet; isCommand surfaces matching commands.)
+        // Arg-driven suggestions: arg.suggestions + templates + generators
+        // (Go gen.SuggestionsForArg). cwd also feeds filepaths/folders.
         if (result.active_arg) |a| {
+            // Token context = (cwd, line before this token) hashed fnv1a64 —
+            // keystrokes within one token share it, so a script generator
+            // runs once per token, not once per character.
+            const typed_token = if (result.active_partial) |p| p.token_length else 0;
+            const line_runes = countRunes(line);
+            const before_token = line_runes - @min(line_runes, typed_token);
+            var h = std.hash.Fnv1a_64.init();
+            h.update(cwd);
+            h.update(runePrefixBytes(line, before_token));
+            const token_context = h.final();
+
+            const help_subs = if (result.parent_subcommand) |p| p.subcommands else result.subcommand.subcommands;
+            const gen_out = try gen.suggestionsForArg(alloc, a, cwd, partial, e.history, help_subs, token_context);
+            try candidates.appendSlice(alloc, gen_out);
+
+            // isCommand arg with a partial: surface matching command names.
             if (a.is_command and partial.len > 0) {
                 for (e.registry.names()) |name| {
                     if (std.mem.startsWith(u8, name, partial) and std.mem.indexOfScalar(u8, name, '/') == null) {
@@ -174,10 +206,18 @@ pub const Engine = struct {
                 if (model.FilterStrategy.fromJson(fs) != .default) strategy = model.FilterStrategy.fromJson(fs);
             }
         }
+        const path_base = gen.splitPathPrefix(partial).base;
         var out: std.ArrayListUnmanaged(model.Suggestion) = .empty;
         for (candidates.items) |c| {
             if (c.name.len == 0) continue;
-            if (!filter.matches(strategy, c.name, partial)) continue;
+            if (c.suggestion_type == .folder or c.suggestion_type == .file) {
+                // path slots match by case-insensitive SUBSTRING on the
+                // basename (ls fil -> afile.txt), tolerating a dir prefix.
+                if (!filter.ciContains(gen.splitPathPrefix(c.name).base, path_base)) continue;
+            } else {
+                const name = c.match_name orelse c.name;
+                if (!filter.matches(strategy, name, partial)) continue;
+            }
             try out.append(alloc, c);
         }
 
@@ -191,6 +231,8 @@ pub const Engine = struct {
                 return priorityOf(b) < priorityOf(a);
             }
         }.lessThan);
+
+        rankMatchingPaths(out.items, partial, path_base);
 
         return dedupByName(alloc, out.items) catch out.items;
     }
@@ -219,6 +261,88 @@ pub const Engine = struct {
 
 fn priorityOf(s: model.Suggestion) u8 {
     return s.priorityOr(50);
+}
+
+/// Counts UTF-8 runes (Go len([]rune(s))). A continuation byte never starts
+/// a rune, so counting non-continuation bytes is the rune count.
+pub fn countRunes(s: []const u8) usize {
+    var n: usize = 0;
+    for (s) |c| {
+        if ((c & 0xC0) != 0x80) n += 1;
+    }
+    return n;
+}
+
+/// The byte prefix of the first `n` runes (Go byteLenOfRuneCount(s, n)):
+/// the memo's token context hashes cwd + everything the user typed before
+/// the current token.
+pub fn runePrefixBytes(s: []const u8, n: usize) []const u8 {
+    var runes: usize = 0;
+    for (s, 0..) |c, i| {
+        if (runes == n) return s[0..i];
+        if ((c & 0xC0) != 0x80) runes += 1;
+    }
+    return s;
+}
+
+/// rankMatchingPaths reorders the candidates within each (priority,
+/// exact-case-prefix) group: file/folder slots rank exact case-insensitive
+/// basename match first, then prefix match, then everything else; within a
+/// quality rank, the shorter name wins. Non-path entries keep their place.
+fn rankMatchingPaths(candidates: []model.Suggestion, partial: []const u8, query: []const u8) void {
+    if (query.len == 0) return;
+    var buf: [512]u8 = undefined;
+    if (query.len > buf.len) return;
+    var query_lower: [512]u8 = undefined;
+    for (query, 0..) |c, i| query_lower[i] = std.ascii.toLower(c);
+    const query_folded = query_lower[0..query.len];
+
+    var i: usize = 0;
+    while (i < candidates.len) {
+        var j = i + 1;
+        while (j < candidates.len and
+            priorityOf(candidates[j]) == priorityOf(candidates[i]) and
+            std.mem.startsWith(u8, candidates[j].name, partial) ==
+                std.mem.startsWith(u8, candidates[i].name, partial))
+        {
+            j += 1;
+        }
+        const quality = struct {
+            fn of(c: model.Suggestion, q: []const u8, b: []u8) i32 {
+                if (c.suggestion_type != .file and c.suggestion_type != .folder)
+                    return -1; // not a path slot: keep position
+                const base = gen.splitPathPrefix(c.name).base;
+                const folded = lowerIntoBuf(b, base) orelse return 2;
+                if (std.mem.eql(u8, folded, q)) return 0;
+                if (std.mem.startsWith(u8, folded, q)) return 1;
+                return 2;
+            }
+        };
+        const QualityCtx = struct { q: []const u8, buf: *[512]u8 };
+        std.sort.insertion(model.Suggestion, candidates[i..j], QualityCtx{
+            .q = query_folded,
+            .buf = &buf,
+        }, struct {
+            fn lessThan(ctx: QualityCtx, a: model.Suggestion, b: model.Suggestion) bool {
+                const qa = quality.of(a, ctx.q, ctx.buf);
+                const qb = quality.of(b, ctx.q, ctx.buf);
+                if (qa != qb) {
+                    if (qa < 0) return false; // non-path sinks
+                    if (qb < 0) return true;
+                    return qa < qb;
+                }
+                if (qa < 0) return false;
+                return countRunes(a.name) < countRunes(b.name);
+            }
+        }.lessThan);
+        i = j;
+    }
+}
+
+fn lowerIntoBuf(buf: []u8, s: []const u8) ?[]const u8 {
+    if (s.len > buf.len) return null;
+    for (s, 0..) |c, i| buf[i] = std.ascii.toLower(c);
+    return buf[0..s.len];
 }
 
 fn ciStartsWith(s: []const u8, prefix: []const u8) bool {

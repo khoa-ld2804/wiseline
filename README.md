@@ -7,26 +7,27 @@ over the Fig completion-spec corpus. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 4** (`v0.1.0-alpha.4`) — the Windows session port
-(`WINDOWS-PLAN.md`, implemented) on top of alpha.3: the offline engine is
-parity-tested against the Go binary, the **interactive wrapped session
-works on Linux** (posix PTY, ghost + popups, e2e smoke-verified live), and
-the Windows ConPTY session loop (reader threads + queues, waiter, console
-VT/code-page setup, cmd.exe via PROMPT markers) is ported and
+**Alpha 5** (`v0.1.0-alpha.5`) — the **generator layer** landed: script /
+template / glob / project-file generators with the token-context memo
+(`aws --profile`, filepaths/folders, git branches, npm scripts, cargo
+workspace…), and keystroke→ghost is now **~1 ms** (self-wakeup pipe; was
+8 ms waiting out the poll tick). On top of alpha.4's Windows ConPTY
+session port: the interactive wrapped session works on Linux (posix PTY,
+smoke-verified live; 73 tests) and the Windows ConPTY loop is ported and
 cross-compile-verified — runtime verification on real Windows boxes is
 the remaining step.
 
 | Capability | State |
 |---|---|
-| 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working — 3.6 ms / 3.9 MB cold `complete` |
+| 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working — 1.8 ms / 2.6 MB cold `complete` |
 | Tokenizer (upstream 4-state machine, 63-case parity suite) | parity-tested |
 | Resolver (3-transition loop, persistent options, load_spec) | working |
-| Suggestion engine (offline mode) | parity with the Go binary on all probes |
-| `complete '<line>' [--text]`, `specs list`, `--version` CLI | working |
+| Suggestion engine (static) | parity with the Go binary on all probes |
+| **Generators & templates** (script shell/argv, filepaths/folders/history/help, glob, file_exists_then, project files, post-processors, token memo) | **working** — byte-identical lists vs Go alpha.6 on aws profiles / git branches / npm / cargo / filepaths probes |
+| `complete '<line>' [--cwd DIR] [--shell SHELL] [--text]`, `specs list`, `--version` CLI | working |
 | posix platform layer (forkpty/raw/SIGWINCH) | e2e-tested on Linux |
-| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + session loop, 51 tests + live ghost-render smoke |
-| Windows: offline CLI + cross-compile | compile-verified (PE32+) |
-| **Windows ConPTY session** (`start --shell pwsh\|cmd\|bash`) | ported per `WINDOWS-PLAN.md` — ConPTY reader-thread loop, console VT+UTF-8 setup with restore, cmd.exe prompt markers via `PROMPT` (user prompt wrapped, not replaced); cross-compile-verified, runtime verification on Windows boxes in progress |
+| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + session loop, 73 tests + live ghost-render smoke, keystroke→ghost ~1 ms |
+| **Windows ConPTY session** (`start --shell pwsh\|cmd\|bash`) | ported per `WINDOWS-PLAN.md` — ConPTY reader-thread loop, console VT+UTF-8 setup with restore, cmd.exe prompt markers via `PROMPT`; cross-compile-verified, runtime verification on Windows boxes in progress |
 
 Prebuilt binaries (linux/windows/darwin, hermetic container builds):
 [releases](https://github.com/khoa-ld2804/wiseline-zig/releases).
@@ -38,7 +39,7 @@ zig build -Drelease=true
 ./zig-out/bin/wis complete 'git ch' --text   # → eckout
 ./zig-out/bin/wis complete 'git ch'          # → checkout (top suggestion)
 ./zig-out/bin/wis specs list --plain
-zig build test                               # 37/37
+zig build test                               # 73/73
 ```
 
 Requires Zig 0.17.1 (zls 0.17.0 pairs with it).

@@ -5,17 +5,18 @@ const std = @import("std");
 const builtin = @import("builtin");
 const wisc_registry = @import("spec/wisc_registry.zig");
 const suggest = @import("suggest.zig");
+const parser = @import("spec/parser.zig");
 const config_mod = @import("config.zig");
 const platform = @import("platform/platform.zig");
 
-const version = "0.1.0-alpha.4";
+const version = "0.1.0-alpha.5";
 
 const usage =
     \\wis-zig — IDE-style shell autocomplete (Zig port)
     \\
     \\Usage:
     \\  wis-zig start [--shell bash|zsh|fish|pwsh|cmd] [--ui ghost|popup|hybrid]  wrap a shell session
-    \\  wis-zig complete '<line>' [--text]      offline completion query
+    \\  wis-zig complete '<line>' [--text] [--cwd DIR]  offline completion query
     \\  wis-zig specs list [--plain]            list bundled spec names
     \\  wis-zig --version | -v                  print version
     \\  wis-zig --help | -h                     this help
@@ -160,6 +161,17 @@ fn shellNameOf(shell: platform.ShellKind) []const u8 {
     return @tagName(shell);
 }
 
+/// flavorForShell maps the parsed shell to tokenizer rules — the same
+/// mapping session.zig applies for wrapped shells.
+fn flavorForShell(shell: platform.ShellKind) parser.ShellFlavor {
+    return switch (shell) {
+        .fish => .fish,
+        .pwsh, .powershell => .powershell,
+        .cmd => .cmd,
+        else => .posix,
+    };
+}
+
 fn hasFlag(args: []const []const u8, name: []const u8) bool {
     for (args) |a| {
         if (std.mem.eql(u8, a, name)) return true;
@@ -169,14 +181,38 @@ fn hasFlag(args: []const []const u8, name: []const u8) bool {
 
 fn cmdComplete(alloc: std.mem.Allocator, args: []const []const u8) u8 {
     const text_only = hasFlag(args, "--text");
-    // KEY: flags are stripped FIRST (Go semantics) — a trailing --text must
-    // not become part of the completed line.
-    var parts: std.ArrayListUnmanaged([]const u8) = .empty;
-    for (args) |a| {
-        if (std.mem.startsWith(u8, a, "--")) continue;
-        parts.append(alloc, a) catch return 1;
+    // Go: --shell SHELL / -s SHELL pick the tokenizer flavor; --cwd DIR is
+    // consumed before the line is assembled so neither becomes part of it.
+    const cwd_flag = flagValue(args, &.{"--cwd"});
+    const shell_flag = flagValue(cwd_flag.rest, &.{ "--shell", "-s" });
+    var cwd: []const u8 = cwd_flag.value orelse "";
+    if (cwd.len == 0) {
+        // Go: cwd, _ = os.Getwd()
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        if (std.c.getcwd(&buf, buf.len)) |p| {
+            var len: usize = 0;
+            while (p[len] != 0) len += 1;
+            cwd = alloc.dupe(u8, p[0..len]) catch "";
+        }
     }
-    const line = std.mem.join(alloc, " ", parts.items) catch return 1;
+    const args_rest = shell_flag.rest;
+    // --text is REMOVED before the line is assembled (Go hasFlag strips it) —
+    // a trailing --text must not become part of the completed line.
+    var no_text: std.ArrayListUnmanaged([]const u8) = .empty;
+    for (args_rest) |a| {
+        if (std.mem.eql(u8, a, "--text")) continue;
+        no_text.append(alloc, a) catch return 1;
+    }
+    // Go: the line starts at the first arg that is not a flag; everything
+    // from there joins the line (later flags belong to it).
+    var start: usize = no_text.items.len;
+    for (no_text.items, 0..) |a, i| {
+        if (!std.mem.startsWith(u8, a, "--")) {
+            start = i;
+            break;
+        }
+    }
+    const line = std.mem.join(alloc, " ", no_text.items[start..]) catch return 1;
     if (line.len == 0) {
         eprint("wis-zig: complete needs a command line, e.g. wis-zig complete 'git ch'\n");
         return 2;
@@ -185,7 +221,14 @@ fn cmdComplete(alloc: std.mem.Allocator, args: []const []const u8) u8 {
         eprint("wis-zig: bundle load failed\n");
         return 1;
     };
-    const e = suggest.Engine{ .registry = &reg };
+    const e = suggest.Engine{
+        .registry = &reg,
+        // Tokenizer flavor follows --shell (Go: Shell = parseShell(shellName)).
+        .flavor = flavorForShell(parseShell(shell_flag.value)),
+        .cwd = cwd,
+        // Offline mode: no live history (Go Offline=true).
+        .history = null,
+    };
     if (text_only) {
         const tail = e.ghostTail(alloc, line) catch null;
         if (tail) |t| print(t);
@@ -293,6 +336,8 @@ test {
     _ = @import("spec/filter.zig");
     _ = @import("spec/resolver.zig");
     _ = @import("suggest.zig");
+    _ = @import("gen.zig");
+    _ = @import("gen_test.zig");
     _ = @import("config.zig");
     _ = @import("session.zig");
 }
