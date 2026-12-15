@@ -34,9 +34,10 @@ Prebuilt binaries (linux/windows/darwin, hermetic container builds):
 
 ## Install
 
-**Linux / macOS — one command.** Downloads the release asset for your
-OS/CPU, verifies its SHA-256 checksum, installs `wis` to `~/.local/bin`, and
-adds that directory to PATH in existing bash/zsh/fish rc files:
+**Linux / macOS / Git Bash — one command.** Downloads the release asset for
+your OS/CPU (Git Bash / MSYS2 gets `windows-amd64.exe`), verifies its SHA-256
+checksum, installs `wis` to `~/.local/bin` (`%LOCALAPPDATA%\Programs\wis\wis.exe`
+on Windows), and adds that directory to PATH in existing bash/zsh/fish rc files:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh

@@ -3,11 +3,15 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh
 #
+# Works on Linux, macOS, and Git Bash / MSYS2 / Cygwin (windows-amd64.exe).
+#
 # What it does:
-#   1. picks the release asset for your OS/CPU (linux-amd64, macos-amd64/arm64)
+#   1. picks the release asset for your OS/CPU (linux-amd64, macos-amd64/arm64,
+#      windows-amd64.exe)
 #   2. downloads it + sha256sums.txt from the latest GitHub release
 #      (or WIS_VERSION=x.y.z / --version x.y.z) and verifies the checksum
-#   3. installs the binary as <bin-dir>/wis (default ~/.local/bin)
+#   3. installs the binary as <bin-dir>/wis (windows: wis.exe); default
+#      ~/.local/bin (windows: %LOCALAPPDATA%\Programs\wis)
 #   4. adds <bin-dir> to PATH in existing bash/zsh/fish rc files when missing
 #
 # Flags: --version X  --bin-dir DIR  -h
@@ -17,7 +21,7 @@ set -eu
 
 REPO="khoa-ld2804/wiseline-zig"
 VERSION="${WIS_VERSION:-}"
-BIN_DIR="${WIS_BIN_DIR:-$HOME/.local/bin}"
+BIN_DIR="${WIS_BIN_DIR:-}"
 
 say()  { printf 'wiseline-zig: %s\n' "$*"; }
 warn() { printf 'wiseline-zig: warning: %s\n' "$*" >&2; }
@@ -29,7 +33,7 @@ while [ $# -gt 0 ]; do
         --version=*) VERSION="${1#*=}"; shift ;;
         --bin-dir) BIN_DIR="${2:-}"; shift 2 ;;
         --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
-        -h|--help) sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0" 2>/dev/null || true; exit 0 ;;
         *) die "unknown flag: $1 (try --help)" ;;
     esac
 done
@@ -38,6 +42,7 @@ done
 case "$(uname -s)" in
     Linux)  OS=linux ;;
     Darwin) OS=macos ;;
+    MINGW*|MSYS*|CYGWIN*) OS=windows ;;
     *) die "unsupported OS: $(uname -s) — on Windows use scripts/install.ps1" ;;
 esac
 case "$(uname -m)" in
@@ -45,9 +50,31 @@ case "$(uname -m)" in
     arm64|aarch64) ARCH=arm64 ;;
     *) die "unsupported CPU: $(uname -m)" ;;
 esac
-if [ "$OS-$ARCH" != "linux-amd64" ] && [ "$OS-$ARCH" != "macos-amd64" ] && [ "$OS-$ARCH" != "macos-arm64" ]; then
-    die "no prebuilt binary for $OS-$ARCH (available: linux-amd64, macos-amd64, macos-arm64; Windows: install.ps1)"
+if [ "$OS-$ARCH" != "linux-amd64" ] && [ "$OS-$ARCH" != "macos-amd64" ] && [ "$OS-$ARCH" != "macos-arm64" ] && [ "$OS-$ARCH" != "windows-amd64" ]; then
+    die "no prebuilt binary for $OS-$ARCH (available: linux-amd64, macos-amd64, macos-arm64, windows-amd64)"
 fi
+
+EXT=""
+TARGET_NAME="wis"
+if [ "$OS" = "windows" ]; then
+    EXT=".exe"
+    TARGET_NAME="wis.exe"
+    if [ -z "$BIN_DIR" ]; then
+        wbase="${LOCALAPPDATA:-$HOME/AppData/Local}"
+        if command -v cygpath >/dev/null 2>&1; then
+            wbase="$(cygpath -u "$wbase" 2>/dev/null || printf '%s' "$wbase")"
+        fi
+        BIN_DIR="$wbase/Programs/wis"
+    else
+        case "$BIN_DIR" in
+            [A-Za-z]:[\\/]*)
+                if command -v cygpath >/dev/null 2>&1; then
+                    BIN_DIR="$(cygpath -u "$BIN_DIR" 2>/dev/null || printf '%s' "$BIN_DIR")"
+                fi ;;
+        esac
+    fi
+fi
+[ -n "$BIN_DIR" ] || BIN_DIR="$HOME/.local/bin"
 
 # ---- downloader --------------------------------------------------------
 if command -v curl >/dev/null 2>&1; then
@@ -67,7 +94,7 @@ if [ -z "$VERSION" ]; then
 fi
 say "version $VERSION ($OS-$ARCH)"
 
-ASSET="wiseline-zig_${VERSION}_${OS}-${ARCH}"
+ASSET="wiseline-zig_${VERSION}_${OS}-${ARCH}${EXT}"
 BASE="https://github.com/$REPO/releases/download/v${VERSION}"
 
 TMP="$(mktemp -d)"
@@ -97,9 +124,9 @@ fi
 
 # ---- install -----------------------------------------------------------
 mkdir -p "$BIN_DIR"
-install -m 0755 "$TMP/$ASSET" "$BIN_DIR/wis" 2>/dev/null \
-    || { cp "$TMP/$ASSET" "$BIN_DIR/wis" && chmod 0755 "$BIN_DIR/wis"; }
-WIS="$BIN_DIR/wis"
+install -m 0755 "$TMP/$ASSET" "$BIN_DIR/$TARGET_NAME" 2>/dev/null \
+    || { cp "$TMP/$ASSET" "$BIN_DIR/$TARGET_NAME" && chmod 0755 "$BIN_DIR/$TARGET_NAME"; }
+WIS="$BIN_DIR/$TARGET_NAME"
 say "installed $("$WIS" --version) → $WIS"
 
 # ---- PATH --------------------------------------------------------------
@@ -118,6 +145,7 @@ case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *)
         touched=0
+        if [ "$OS" = "windows" ] && [ ! -f "$HOME/.bashrc" ]; then : > "$HOME/.bashrc"; fi
         for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
             [ -f "$rc" ] || continue
             add_path_to_rc "$rc" bash
