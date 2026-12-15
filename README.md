@@ -7,7 +7,7 @@ over the Fig completion-spec corpus. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 5** (`v0.1.0-alpha.5`) — the **generator layer** landed: script /
+**Alpha 6** (`v0.1.0-alpha.6`) — the posix session loop now runs on **Zig 0.17 `std.Io` async** (`Io.Select` over async reads + wake pipe; zero polling ticks). On top of alpha.5's **generator layer**: script /
 template / glob / project-file generators with the token-context memo
 (`aws --profile`, filepaths/folders, git branches, npm scripts, cargo
 workspace…), and keystroke→ghost is now **~1 ms** (self-wakeup pipe; was
@@ -26,7 +26,7 @@ the remaining step.
 | **Generators & templates** (script shell/argv, filepaths/folders/history/help, glob, file_exists_then, project files, post-processors, token memo) | **working** — byte-identical lists vs Go alpha.6 on aws profiles / git branches / npm / cargo / filepaths probes |
 | `complete '<line>' [--cwd DIR] [--shell SHELL] [--text]`, `specs list`, `--version` CLI | working |
 | posix platform layer (forkpty/raw/SIGWINCH) | e2e-tested on Linux |
-| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + session loop, 73 tests + live ghost-render smoke, keystroke→ghost ~1 ms |
+| **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + `std.Io` async loop (`Io.Select`, `Io.Threaded`; Uring backend doesn't compile in std 0.17.1), 74 tests + live ghost-render smoke, keystroke→ghost ~1 ms |
 | **Windows ConPTY session** (`start --shell pwsh\|cmd\|bash`) | ported per `WINDOWS-PLAN.md` — ConPTY reader-thread loop, console VT+UTF-8 setup with restore, cmd.exe prompt markers via `PROMPT`; cross-compile-verified, runtime verification on Windows boxes in progress |
 
 Prebuilt binaries (linux/windows/darwin, hermetic container builds):
@@ -39,7 +39,7 @@ zig build -Drelease=true
 ./zig-out/bin/wis complete 'git ch' --text   # → eckout
 ./zig-out/bin/wis complete 'git ch'          # → checkout (top suggestion)
 ./zig-out/bin/wis specs list --plain
-zig build test                               # 73/73
+zig build test                               # 74/74
 ```
 
 Requires Zig 0.17.1 (zls 0.17.0 pairs with it).
