@@ -59,6 +59,13 @@ try {
 
     New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
     $dest = Join-Path $BinDir "wis.exe"
+    # KEY: every wrapped terminal runs wis.exe, and a running exe is locked
+    # against overwrite ("being used by another process"), but Windows does
+    # allow renaming it. Move it aside so the copy succeeds; open sessions keep
+    # running from the renamed file, which the next install clears.
+    Get-ChildItem $BinDir -Filter "wis.exe.old-*" -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    if (Test-Path $dest) { Move-Item $dest "$dest.old-$(Get-Date -Format yyyyMMddHHmmss)" -Force }
     Copy-Item -Path $exePath -Destination $dest -Force
     $wis = $dest
     Say "installed $(& $wis --version) -> $wis"

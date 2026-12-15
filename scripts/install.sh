@@ -3,6 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh
 #
+# Linux, macOS, and Git Bash / MSYS2 / Cygwin (which hand off to install.ps1).
+#
 # What it does:
 #   1. picks the release asset for your OS/CPU (linux/macos, amd64/arm64)
 #   2. downloads it + sha256sums.txt from the latest GitHub release
@@ -21,6 +23,8 @@ set -eu
 REPO="khoa-ld2804/wiseline"
 VERSION="${WIS_VERSION:-}"
 BIN_DIR="${WIS_BIN_DIR:-$HOME/.local/bin}"
+BIN_DIR_SET=0
+[ -n "${WIS_BIN_DIR:-}" ] && BIN_DIR_SET=1
 DO_INIT=1
 [ "${WIS_NO_INIT:-0}" = "1" ] && DO_INIT=0
 REPLACE_IS=0
@@ -34,11 +38,11 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --version) VERSION="${2:-}"; shift 2 ;;
         --version=*) VERSION="${1#*=}"; shift ;;
-        --bin-dir) BIN_DIR="${2:-}"; shift 2 ;;
-        --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
+        --bin-dir) BIN_DIR="${2:-}"; BIN_DIR_SET=1; shift 2 ;;
+        --bin-dir=*) BIN_DIR="${1#*=}"; BIN_DIR_SET=1; shift ;;
         --no-init) DO_INIT=0; shift ;;
         --replace-inshellisense) REPLACE_IS=1; shift ;;
-        -h|--help) sed -n '2,20p' "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n '2,22p' "$0" 2>/dev/null || true; exit 0 ;;
         *) die "unknown flag: $1 (try --help)" ;;
     esac
 done
@@ -47,7 +51,28 @@ done
 case "$(uname -s)" in
     Linux)  OS=linux ;;
     Darwin) OS=macos ;;
-    *) die "unsupported OS: $(uname -s) — on Windows use scripts/install.ps1" ;;
+    MINGW*|MSYS*|CYGWIN*)
+        # Git Bash / MSYS2 / Cygwin: hand off to install.ps1, the one Windows
+        # code path. It sets the user PATH in the registry (so cmd and
+        # PowerShell find wis too) and wires the PowerShell profiles and Git
+        # Bash's ~/.bashrc — redoing that here would mean two installers to
+        # keep in step. Flags travel as the env vars install.ps1 reads;
+        # -NoProfile keeps an already-wired PowerShell profile from wrapping
+        # the installer itself.
+        command -v powershell.exe >/dev/null 2>&1 \
+            || die "powershell.exe not found — run scripts/install.ps1 from PowerShell"
+        [ -n "$VERSION" ] && export WIS_VERSION="$VERSION"
+        if [ "$BIN_DIR_SET" = "1" ]; then
+            command -v cygpath >/dev/null 2>&1 && BIN_DIR="$(cygpath -w "$BIN_DIR")"
+            export WIS_BIN_DIR="$BIN_DIR"
+        fi
+        [ "$DO_INIT" = "0" ] && export WIS_NO_INIT=1
+        [ "$REPLACE_IS" = "1" ] && export WIS_REPLACE_INSHELLISENSE=1
+        say "Windows shell detected — running install.ps1"
+        exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \
+            "irm https://raw.githubusercontent.com/$REPO/main/scripts/install.ps1 | iex"
+        ;;
+    *) die "unsupported OS: $(uname -s)" ;;
 esac
 case "$(uname -m)" in
     x86_64|amd64)  ARCH=amd64 ;;
