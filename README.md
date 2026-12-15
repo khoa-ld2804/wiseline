@@ -1,6 +1,6 @@
 # wiseline
 
-IDE-style shell autocomplete — a single Go binary, zero Node.js runtime.
+IDE-style shell autocomplete — a single native binary, zero Node.js runtime.
 
 ```
 $ git ch█eckout        ← grey ghost text — press → to accept
@@ -12,6 +12,16 @@ Fig completion-spec corpus (~1470 command specs), without the Node/V8
 runtime: a PTY wrapper around your real shell, an OSC-6973 shell-integration
 protocol for prompt tracking, and a headless vt100 parser that always knows
 what is on your command line.
+
+## Two builds — pick one
+
+Same corpus, same shell scripts, same flags and config; the installer takes
+`--impl`:
+
+| Build | Pick it when | Code |
+|---|---|---|
+| **Go** (default) | you want the **stable** one — longest-tested, every shell incl. Windows PowerShell 5.1 | repo root (`cmd/`, `internal/`) |
+| **Zig** | you want it faster and leaner (~20 vs ~31 ms per cold completion on Windows, ~6 vs ~13 MB) and can live with newer code; PowerShell 7 only on Windows | [`zig/`](zig/README.md) |
 
 ## Status
 
@@ -29,56 +39,61 @@ what is on your command line.
 | Windows ConPTY session (`--shell pwsh\|cmd\|bash`, `v0.1.0-alpha.4+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
 | npm/zoxide/docker curated generators | stage 4 |
 
-Prebuilt binaries (linux/darwin/windows, hermetic container builds):
-[releases](https://github.com/khoa-ld2804/wiseline/releases).
+Prebuilt binaries for both builds (linux/macos/windows, hermetic container
+builds): [releases](https://github.com/khoa-ld2804/wiseline/releases).
 
 ## Install
 
 **Linux / macOS — one command.** Downloads the right binary from the latest
 release, verifies its checksum, installs it to `~/.local/bin/wis`, and wires
-every shell installed on the machine (bash / zsh / fish) so new terminals
-wrap themselves automatically:
+every shell installed on the machine (bash / zsh / fish / pwsh 7) so new
+terminals wrap themselves automatically:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh                # Go (stable)
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh -s -- --impl zig  # Zig
 ```
 
-Flags: `--version X`, `--bin-dir DIR`, `--no-init` (install only, no rc edits),
-`--replace-inshellisense` (comments out inshellisense's `is -s ...` hook with
-a backup — only one wrapper can own a shell). Env: `WIS_VERSION`, `WIS_BIN_DIR`.
+Flags: `--impl go|zig`, `--version X`, `--bin-dir DIR`, `--no-wire` (install
+only, no rc edits), `--uninstall` (remove the wiring), `--replace-inshellisense`
+(comments out inshellisense's `is -s ...` hook with a backup — only one
+wrapper can own a shell). Env: `WIS_IMPL`, `WIS_VERSION`, `WIS_BIN_DIR`.
+In Git Bash the same command hands off to the PowerShell installer.
 
 **Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`,
 adds it to your user PATH, wires PowerShell 7 / Windows PowerShell 5.1
-profiles, and Git Bash if present:
+profiles, Git Bash if present, and the Windows Terminal Command Prompt profile:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "$env:WIS_IMPL='zig'; irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
 ```
 
-Flags: `-Version X`, `-BinDir DIR`, `-NoInit`, `-ReplaceInshellisense`.
+Flags: `-Impl go|zig`, `-Version X`, `-BinDir DIR`, `-NoWire`, `-Uninstall`,
+`-ReplaceInshellisense`. Re-running the installer switches builds in place
+and replaces older hooks (including ones `wis init` wrote).
 
 **Manual / from source:**
 
 ```sh
-go build -ldflags "-s -w" -o ~/.local/bin/wis ./cmd/wis
+go build -ldflags "-s -w" -o ~/.local/bin/wis ./cmd/wis     # Go
+(cd zig && zig build -Drelease=true)                         # Zig → zig/zig-out/bin/wis
 wis start --shell bash        # wrap a shell now
-wis init bash --install-rc    # auto-wrap every interactive bash
-wis init pwsh --install-rc    # auto-wrap every PowerShell window (Windows)
+wis init bash --install-rc    # Go only: auto-wrap every interactive bash
 ```
 
-Clean build time on the reference box: 3.2 s (`GOCACHE` fresh), 0.12 s
-cached. Any binary is a static, self-contained file — grab one from
-[releases](https://github.com/khoa-ld2804/wiseline/releases) if you prefer
-doing it by hand. See `docs/BENCH.md` for the 200-command differential.
+Clean build time on the reference box: Go 3.2 s (`GOCACHE` fresh), 0.12 s
+cached; Zig ~20 s with a warm global cache. Every binary is a static,
+self-contained file. See `docs/BENCH.md` for the measurements.
 
 ## CLI
 
 ```
 wis start [--shell bash|zsh|fish|pwsh|cmd] [--ui ghost|popup|hybrid]
-wis init <shell> [--install-rc]                     # bash zsh fish pwsh (cmd: no rc — use `wis start --shell cmd`)
+wis init <shell> [--install-rc]                     # Go only: bash zsh fish pwsh (cmd: no rc — use `wis start --shell cmd`)
 wis complete '<line>' [--text] [--cwd DIR]      # offline query (JSON or ghost tail)
 wis specs list [--plain]
-wis doctor
+wis doctor                                       # Go only
 ```
 
 ## Configuration
@@ -121,10 +136,10 @@ annotated tour of the code (KEY comments mark every load-bearing decision).
 Memory column measured with `/usr/bin/time -v` (one-shot peak) and
 `/proc/<pid>/status` (live session); upstream and rs numbers are from
 their READMEs, so treat cross-machine comparisons as approximate.
-The **wiseline-zig** column is the Zig 0.17 port of this architecture
-(same corpus, same query) — see its `src/BENCH.md` for the method.
+The **Zig** column is the Zig 0.17 build in `zig/` (same corpus, same
+query) — see `zig/src/BENCH.md` for the method.
 
-| Metric | wiseline (Go) | wiseline-zig | inshellisense (Node) | inshellisense-rs |
+| Metric | Go | Zig | inshellisense (Node) | inshellisense-rs |
 |---|---|---|---|---|
 | `complete 'git ch'` one-shot | **3.4 ms med, 6.1 MB peak** (WISC corpus) | **1.8 ms med, 2.6 MB peak** (WISC, ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
 | `--version` startup | 0.86 ms | **0.12 ms** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
@@ -133,7 +148,7 @@ The **wiseline-zig** column is the Zig 0.17 port of this architecture
 | Keystroke → render | deterministic, no GC pauses under load | deterministic | V8 GC jitter | < 1 ms |
 
 Both repos ship the same WISC corpus (one zlib blob per spec + binary
-records — see `docs/BENCH.md` here and `../wiseline-zig/src/BENCH.md`):
+records — see `docs/BENCH.md` and `zig/src/BENCH.md`):
 decompressing exactly the spec a query needs killed the 8 MiB
 zstd-frame window that used to dominate both runtimes (23.9/22.2 ms
 before). Figures above: idle machine, median of 21 interleaved cold
@@ -152,8 +167,8 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 
 | Engine | median | p95 | peak memory | same list as Go |
 |---|---:|---:|---:|---:|
-| **wiseline-zig** | **20.8 ms** | **39.7 ms** | **5.7 MB** | 1000/1000 |
-| wiseline (Go) | 31.5 ms | 66.4 ms | 12.7 MB | — |
+| **Zig** | **20.8 ms** | **39.7 ms** | **5.7 MB** | 1000/1000 |
+| Go | 31.5 ms | 66.4 ms | 12.7 MB | — |
 | inshellisense-rs 0.1.0 | 50.5 ms | 79.9 ms | 22.1 MB | 921/1000 |
 | inshellisense (Microsoft) 0.1.2 | 152.8 ms | 302.1 ms | 47.0 MB | 810/1000 |
 
@@ -167,8 +182,9 @@ Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete
 extraction of those specs, plus curated generator patches aligned to
 Microsoft's bundled specs (e.g. node's `mjs`/`js`/`cjs` script extensions)
 and, for Cobra CLIs (kubectl, helm, gh, docker, podman), every subcommand and
-flag the CLI itself reports via `__complete`. `tools/spec-extractor` in
-wiseline-zig rebuilds from withfig source directly but is not at parity yet
+flag the CLI itself reports via `__complete`. `tools/spec-extractor`
+(`scripts/update-corpus.sh FROM=withfig`) rebuilds from withfig source
+directly but is not at parity yet
 (it drops generators whose postProcess is a JS closure). The extractor is
 adapted from the MIT-licensed inshellisense-rs extractor (notice in
 `tools/spec-extractor/`).

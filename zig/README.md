@@ -1,9 +1,9 @@
-# wiseline-zig
+# wiseline — Zig build
 
-IDE-style shell autocomplete in **pure Zig** — the stage-3 port of
-[wiseline](https://github.com/khoa-ld2804/wiseline) (Go), itself a native
-reimplementation of [inshellisense](https://github.com/microsoft/inshellisense)
-over the Fig completion-spec corpus. No Node, no C, no runtime.
+IDE-style shell autocomplete in **pure Zig** — the Zig build of
+[wiseline](../README.md), same corpus, shell scripts, flags and config as the
+Go build at the repo root. Faster and leaner; the Go build is the stable
+default. No Node, no C, no runtime.
 
 ## Status
 
@@ -29,51 +29,28 @@ the remaining step.
 | **Interactive wrapped session** (`start --shell bash\|zsh\|fish`) | **working on posix** — vt tracker + renderer + `std.Io` async loop (`Io.Select`, `Io.Threaded`; Uring backend doesn't compile in std 0.17.1), 74 tests + live ghost-render smoke, keystroke→ghost ~1 ms |
 | **Windows ConPTY session** (`start --shell pwsh\|cmd\|bash`) | ported per `WINDOWS-PLAN.md` — ConPTY reader-thread loop, console VT+UTF-8 setup with restore, cmd.exe prompt markers via `PROMPT`; cross-compile-verified, runtime verification on Windows boxes in progress |
 
-Prebuilt binaries (linux/windows/darwin, hermetic container builds):
-[releases](https://github.com/khoa-ld2804/wiseline-zig/releases).
+Prebuilt binaries (`wiseline-zig_*` assets, linux/windows/macos, hermetic
+container builds): [releases](https://github.com/khoa-ld2804/wiseline/releases).
 
 ## Install
 
-**Linux / macOS / Git Bash — one command.** Downloads the release asset for
-your OS/CPU (Git Bash / MSYS2 gets `windows-amd64.exe`), verifies its SHA-256
-checksum, installs `wis` to `~/.local/bin` (`%LOCALAPPDATA%\Programs\wis\wis.exe`
-on Windows), adds that directory to PATH, and wires shells found (bash, zsh,
-fish; Windows also PowerShell 7 and the Windows Terminal Command Prompt
-profile through `install.ps1`):
+The repo installer with `--impl zig` (details in the [root README](../README.md#install)):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh -s -- --impl zig
 ```
-
-Each wired rc gets a backed-up `# >>> wiseline >>> … # <<< wiseline <<<`
-block that runs `WIS_WRAPPED=1 wis start --shell <shell>` only in interactive
-terminals; `WIS_OFF=1` skips it. Flags: `--version X`, `--bin-dir DIR`,
-`--wire`, `--no-wire`, `--uninstall`. Env: `WIS_VERSION`, `WIS_BIN_DIR`,
-`WIS_NO_WIRE=1`, `WIS_UNINSTALL=1`.
-
-Unwire later:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh -s -- --uninstall
-```
-
-**Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`,
-adds it to your user PATH, and wires PowerShell 7, Git Bash, and the Windows
-Terminal Command Prompt profile (never the cmd AutoRun key):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "$env:WIS_IMPL='zig'; irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
 ```
 
-Flags: `-Version X`, `-BinDir DIR`, `-Wire`, `-NoWire`, `-Uninstall`.
-`--shell pwsh` requires PowerShell 7 (`pwsh.exe`); Windows PowerShell 5.1 is
-not supported — use `--shell pwsh` when installed, or `--shell cmd` / Git Bash.
-Prebuilt assets cover `linux-amd64`, `macos-amd64`, `macos-arm64`, and
-`windows-amd64`.
+On Windows `--shell pwsh` needs PowerShell 7 (`pwsh.exe`); Windows
+PowerShell 5.1 is not wrapped (the Go build wraps it).
 
 ## Build & run
 
 ```sh
+cd zig
 zig build -Drelease=true
 ./zig-out/bin/wis complete 'git ch' --text   # → eckout
 ./zig-out/bin/wis complete 'git ch'          # → checkout (top suggestion)
@@ -81,14 +58,17 @@ zig build -Drelease=true
 zig build test                               # 93 tests; gen tests need sh
 ```
 
-Corpus refresh (build-time only; runtime stays Node-free):
+The corpus (`../internal/spec/corpus/wisc.bin`) and the shell-integration
+scripts (`../internal/session/scripts/`) are shared with the Go build:
+`build.zig` copies them into a generated `assets` module.
+
+Corpus refresh (from the repo root; build-time only, runtime stays Node-free):
 
 ```sh
 # re-crawl Cobra CLIs' real subcommands + flags (sandboxed: no network,
 # no credentials) into corpus/native/<cli>.json
 node tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm gh docker podman
-# rebuild src/spec/corpus/wisc.bin = shipped corpus + corpus/native merges
-# (and sync ../wiseline/internal/spec/corpus/wisc.bin)
+# rebuild internal/spec/corpus/wisc.bin = shipped corpus + corpus/native merges
 ZIG=~/.local/lib/zig-0.17.1/zig sh scripts/update-corpus.sh
 # FROM=withfig re-extracts from withfig/autocomplete source instead
 # (Node/npm; not at parity yet — see the script header)
@@ -101,20 +81,10 @@ numbers and method.
 
 ## Benchmarks
 
-**Windows 11 — 1000 cold `complete` queries (2026-12-15)**
-
-| Engine | median | p95 | peak memory | same list as Go |
-|---|---:|---:|---:|---:|
-| **wiseline-zig** | **20.8 ms** | **39.7 ms** | **5.7 MB** | 1000/1000 |
-| wiseline (Go) | 31.5 ms | 66.4 ms | 12.7 MB | — |
-| inshellisense-rs 0.1.0 | 50.5 ms | 79.9 ms | 22.1 MB | 921/1000 |
-| inshellisense (Microsoft) 0.1.2 | 152.8 ms | 302.1 ms | 47.0 MB | 810/1000 |
-
-Spawn included (Windows process creation alone is ~18–27 ms), 4 workers,
-same box, same queries. Method and why the lists differ: `src/BENCH.md`.
-
-Linux numbers, the 200-command differential and the corpus design story
-are in `src/BENCH.md`.
+Windows, 1000 cold `complete` queries: Zig 20.8 ms / 5.7 MB median vs Go
+31.5 ms / 12.7 MB, identical lists — full table in the
+[root README](../README.md#benchmarks-linux-x86_64-go-127); method, Linux
+numbers and the corpus design story in `src/BENCH.md`.
 
 ## Layout
 
@@ -135,20 +105,8 @@ vibes.
 
 ## Credits
 
-Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
-(400+ contributors, MIT). The shipped corpus is inshellisense-rs's
-extraction of those specs, plus curated generator patches aligned to
-Microsoft's bundled specs (e.g. node's `mjs`/`js`/`cjs` script extensions)
-and, for Cobra CLIs (kubectl, helm, gh, docker, podman), every subcommand and
-flag the CLI itself reports via `__complete`. `tools/spec-extractor`
-rebuilds from withfig source directly but is not at parity yet
-(it drops generators whose postProcess is a JS closure). The extractor is
-adapted from the MIT-licensed inshellisense-rs extractor (notice in
-`tools/spec-extractor/`).
-Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
-(MIT). Not affiliated with Microsoft, Amazon, or Fig. "IntelliSense" is a
-trademark of Microsoft Corporation.
+See the [root README](../README.md#credits).
 
 ## License
 
-MIT — see `LICENSE`.
+MIT — see [`LICENSE`](../LICENSE).

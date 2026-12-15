@@ -1,4 +1,4 @@
-# wiseline-zig — benchmarks
+# wiseline (Zig build) — benchmarks
 
 Measured on the NUC (Fedora 45, x86_64), cold process per run,
 medians of 15 fork+exec runs (`perf_counter`), peak RSS via
@@ -162,7 +162,7 @@ Same box (i5-12500T, Fedora 45, warm page cache, 2026-12-15), `/usr/bin/time -f 
 
 How to build: `zig build -Drelease=true` → `zig-out/bin/wis`. Corpus
 rebuild: `sh scripts/update-corpus.sh` (shipped `wisc.bin` + crawled
-`corpus/native/*.json` → `corpus-compiler` → `src/spec/corpus/wisc.bin`).
+`corpus/native/*.json` → `corpus-compiler` → `internal/spec/corpus/wisc.bin`).
 
 ## Remaining levers
 
