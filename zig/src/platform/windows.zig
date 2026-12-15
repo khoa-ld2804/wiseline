@@ -756,3 +756,216 @@ pub fn getEnvAlloc(allocator: std.mem.Allocator, name: []const u8) error{OutOfMe
     }
     return null;
 }
+
+// ================= generator processes (gen.zig runCommand) =================
+
+extern "kernel32" fn CreateJobObjectW(attrs: ?*windows.SECURITY_ATTRIBUTES, name: ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn AssignProcessToJobObject(job: windows.HANDLE, process: windows.HANDLE) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn TerminateJobObject(job: windows.HANDLE, exit_code: windows.UINT) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn TerminateProcess(process: windows.HANDLE, exit_code: windows.UINT) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn ResumeThread(thread: windows.HANDLE) callconv(.winapi) windows.DWORD;
+extern "kernel32" fn SetHandleInformation(handle: windows.HANDLE, mask: windows.DWORD, flags: windows.DWORD) callconv(.winapi) windows.BOOL;
+
+const HANDLE_FLAG_INHERIT: windows.DWORD = 0x1;
+const GENERIC_READ: windows.DWORD = 0x80000000;
+const FILE_SHARE_WRITE: windows.DWORD = 0x00000002;
+const OPEN_EXISTING: windows.DWORD = 3;
+const PROC_THREAD_ATTRIBUTE_HANDLE_LIST: windows.DWORD_PTR = 0x00020002;
+
+extern "kernel32" fn CancelSynchronousIo(thread: windows.HANDLE) callconv(.winapi) windows.BOOL;
+
+fn openNul(access: windows.DWORD, sa: *windows.SECURITY_ATTRIBUTES) ?windows.HANDLE {
+    const h = CreateFileW(std.unicode.utf8ToUtf16LeStringLiteral("NUL"), access, FILE_SHARE_READ | FILE_SHARE_WRITE, sa, OPEN_EXISTING, 0, null);
+    return if (h == INVALID_HANDLE_VALUE) null else h;
+}
+
+fn msUntil(deadline: u64) windows.DWORD {
+    const now = GetTickCount64();
+    return if (now >= deadline) 0 else @intCast(@min(deadline - now, INFINITE - 1));
+}
+
+/// Drains a generator's stdout pipe until every writer closed it; past
+/// max_out it keeps reading (the child must not block) but stores nothing.
+const PipeReader = struct {
+    allocator: std.mem.Allocator,
+    pipe: windows.HANDLE,
+    max_out: usize,
+    buf: std.ArrayList(u8) = .empty,
+    over: bool = false,
+    oom: bool = false,
+
+    fn run(r: *PipeReader) void {
+        var chunk: [8192]u8 = undefined;
+        while (true) {
+            var got: windows.DWORD = 0;
+            if (!ReadFile(r.pipe, &chunk, chunk.len, &got, null).toBool() or got == 0) return;
+            if (r.over or r.oom) continue;
+            if (r.buf.items.len + got > r.max_out) {
+                r.over = true;
+                continue;
+            }
+            r.buf.appendSlice(r.allocator, chunk[0..got]) catch {
+                r.oom = true;
+            };
+        }
+    }
+};
+
+/// lookPathExe resolves a generator's argv[0] like Go's exec.LookPath: a
+/// name with a separator is used as-is; a bare name is searched on PATH
+/// with the PATHEXT extensions (an extensionless file such as nodejs'
+/// `npm` sh script cannot be started), never in the cwd — a repo could
+/// plant a git.exe there.
+fn lookPathExe(allocator: std.mem.Allocator, name: []const u8) ?[]u8 {
+    if (std.mem.indexOfAny(u8, name, "/\\:") != null) {
+        return if (fileExists(allocator, name)) allocator.dupe(u8, name) catch null else null;
+    }
+    const exts = [_][]const u8{ "", ".exe", ".com", ".bat", ".cmd" };
+    const has_ext = std.mem.indexOfScalar(u8, name, '.') != null;
+    const path_env = (getEnvAlloc(allocator, "PATH") catch return null) orelse return null;
+    defer allocator.free(path_env);
+    var it = std.mem.splitScalar(u8, path_env, ';');
+    while (it.next()) |raw| {
+        const dir = std.mem.trimEnd(u8, std.mem.trim(u8, raw, " \""), "\\");
+        if (dir.len == 0 or std.mem.eql(u8, dir, ".")) continue;
+        for (exts) |ext| {
+            if (ext.len == 0 and !has_ext) continue;
+            const cand = std.fmt.allocPrint(allocator, "{s}\\{s}{s}", .{ dir, name, ext }) catch return null;
+            if (fileExists(allocator, cand)) return cand;
+            allocator.free(cand);
+        }
+    }
+    return null;
+}
+
+/// runCaptured runs argv in cwd with stdin and stderr on NUL and returns
+/// its stdout (caller frees), or null on any failure: not found, spawn,
+/// non-zero exit, timeout, output over max_out — gen.zig runCommand's
+/// contract (Go's cmd.Output()). KEY: the child starts suspended inside a
+/// Job Object, so a timeout kills every process it started: Git's sh.exe
+/// is a launcher, msys shells break the Windows parent chain, and a
+/// backgrounded grandchild would otherwise hold the pipe open.
+pub fn runCaptured(allocator: std.mem.Allocator, argv: []const []const u8, cwd: []const u8, timeout_ms: u64, max_out: usize) ?[]u8 {
+    if (argv.len == 0) return null;
+    const exe = lookPathExe(allocator, argv[0]) orelse return null;
+    defer allocator.free(exe);
+    const app_w = std.unicode.utf8ToUtf16LeAllocZ(allocator, exe) catch return null;
+    defer allocator.free(app_w);
+    const cmdline_w = buildCommandLine(allocator, argv) catch return null;
+    defer allocator.free(cmdline_w);
+    const cwd_w: ?[:0]u16 = if (cwd.len == 0) null else std.unicode.utf8ToUtf16LeAllocZ(allocator, cwd) catch return null;
+    defer if (cwd_w) |w| allocator.free(w);
+
+    const job = CreateJobObjectW(null, null) orelse return null;
+    defer _ = CloseHandle(job);
+
+    var sa: windows.SECURITY_ATTRIBUTES = .{
+        .nLength = @sizeOf(windows.SECURITY_ATTRIBUTES),
+        .lpSecurityDescriptor = null,
+        .bInheritHandle = .TRUE,
+    };
+    var out_r: windows.HANDLE = undefined;
+    var pi: windows.PROCESS.INFORMATION = undefined;
+    {
+        var out_w: windows.HANDLE = undefined;
+        if (!CreatePipe(&out_r, &out_w, &sa, 0).toBool()) return null;
+        defer _ = CloseHandle(out_w); // the child holds its own copy
+        _ = SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0); // ours alone
+        // KEY: separate NUL handles for stdin and stderr, as Go opens them.
+        // One shared handle made msys `sh -c "ls ..."` hang at exit until
+        // the timeout, ~1 run in 50, its output already complete.
+        const nul_in = openNul(GENERIC_READ, &sa) orelse {
+            _ = CloseHandle(out_r);
+            return null;
+        };
+        defer _ = CloseHandle(nul_in);
+        const nul_err = openNul(GENERIC_WRITE, &sa) orelse {
+            _ = CloseHandle(out_r);
+            return null;
+        };
+        defer _ = CloseHandle(nul_err);
+        // Hand down only these handles (Go does the same): not every
+        // inheritable handle this process holds, nor a pipe another
+        // generator thread is creating at the same moment.
+        var inherit = [_]windows.HANDLE{ nul_in, out_w, nul_err };
+        var attr_size: windows.SIZE_T = 0;
+        _ = InitializeProcThreadAttributeList(null, 1, 0, &attr_size); // sizes only
+        const attr_buf = allocator.alloc(usize, attr_size / @sizeOf(usize) + 1) catch {
+            _ = CloseHandle(out_r);
+            return null;
+        };
+        defer allocator.free(attr_buf);
+        const attr: *PROC_THREAD_ATTRIBUTE_LIST = @ptrCast(attr_buf.ptr);
+        if (!InitializeProcThreadAttributeList(attr, 1, 0, &attr_size).toBool()) {
+            _ = CloseHandle(out_r);
+            return null;
+        }
+        defer DeleteProcThreadAttributeList(attr);
+        if (!UpdateProcThreadAttribute(attr, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &inherit, @sizeOf(@TypeOf(inherit)), null, null).toBool()) {
+            _ = CloseHandle(out_r);
+            return null;
+        }
+        var siex: STARTUPINFOEXW = std.mem.zeroes(STARTUPINFOEXW);
+        siex.StartupInfo.cb = @sizeOf(STARTUPINFOEXW);
+        siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        siex.StartupInfo.hStdInput = nul_in;
+        siex.StartupInfo.hStdOutput = out_w;
+        siex.StartupInfo.hStdError = nul_err;
+        siex.lpAttributeList = attr;
+        if (!kernel32.CreateProcessW(
+            app_w.ptr,
+            cmdline_w.ptr,
+            null,
+            null,
+            .TRUE,
+            .{ .create_suspended = true, .extended_startupinfo_present = true },
+            null,
+            if (cwd_w) |w| w.ptr else null,
+            @ptrCast(&siex),
+            &pi,
+        ).toBool()) {
+            _ = CloseHandle(out_r);
+            return null;
+        }
+    }
+    defer _ = CloseHandle(out_r);
+    defer _ = CloseHandle(pi.hThread);
+    defer _ = CloseHandle(pi.hProcess);
+    if (!AssignProcessToJobObject(job, pi.hProcess).toBool()) {
+        _ = TerminateProcess(pi.hProcess, 1);
+        return null;
+    }
+    _ = ResumeThread(pi.hThread);
+
+    // A thread blocked in ReadFile, as Go reads it: no polling, and the end
+    // of output is seen the moment the last writer closes.
+    var reader: PipeReader = .{ .allocator = allocator, .pipe = out_r, .max_out = max_out };
+    const thread = std.Thread.spawn(.{}, PipeReader.run, .{&reader}) catch {
+        _ = TerminateJobObject(job, 1);
+        return null;
+    };
+    const deadline = GetTickCount64() + timeout_ms;
+    var failed = WaitForSingleObject(pi.hProcess, msUntil(deadline)) != WAIT_OBJECT_0;
+    // The child exited: wait for end of output (a backgrounded survivor
+    // may still hold the pipe) within the same deadline.
+    if (!failed) failed = WaitForSingleObject(thread.getHandle(), msUntil(deadline)) != WAIT_OBJECT_0;
+    if (failed) {
+        _ = TerminateJobObject(job, 1); // closes every writer: ReadFile ends
+        _ = CancelSynchronousIo(thread.getHandle()); // a writer outside the job
+    }
+    thread.join();
+    var buf = reader.buf;
+    if (reader.over or reader.oom) failed = true;
+    var code: windows.DWORD = 1;
+    if (!failed and (!GetExitCodeProcess(pi.hProcess, &code).toBool() or code != 0)) failed = true;
+    if (failed) {
+        buf.deinit(allocator);
+        return null;
+    }
+    // Success leaves whatever the generator started running (an adb or
+    // gradle daemon), as Go and the Unix path do.
+    return buf.toOwnedSlice(allocator) catch {
+        buf.deinit(allocator);
+        return null;
+    };
+}

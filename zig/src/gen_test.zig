@@ -10,7 +10,10 @@ const gen = @import("gen.zig");
 const sys_io: std.Io = std.Options.debug_io;
 
 /// Root fixture directory; every test creates/destroys only entries under it.
-const fixture_root = "/tmp/opencode/wis-gen-test";
+/// Windows: drive-qualified with forward slashes, the one spelling both Zig
+/// and Git's sh read as the same directory (sh maps a bare /tmp to its own
+/// temp dir, Zig to the current drive's \tmp).
+const fixture_root = if (@import("builtin").os.tag == .windows) "C:/tmp/opencode/wis-gen-test" else "/tmp/opencode/wis-gen-test";
 
 fn fixture(alloc: Allocator, comptime fmt: []const u8, args: anytype) []const u8 {
     return std.fmt.allocPrint(alloc, fmt, args) catch unreachable;
@@ -259,6 +262,24 @@ test "script gen: shell + none post-process (clean lines)" {
     try std.testing.expectEqual(@as(u8, 60), out[0].priority.?);
     try std.testing.expectEqual(model.SuggestionType.arg, out[0].suggestion_type);
     try std.testing.expect(out[0].external);
+}
+
+// A timed-out generator must not leave its background children running.
+// Windows has no process groups and msys shells break the parent chain, so
+// this pins the Job Object there (Unix: the process group).
+test "script gen: a timeout kills the generator's whole tree" {
+    var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    _ = Fixture.setup(a);
+
+    var sg = scriptGen(.{ .kind = "shell", .script = "(sleep 2; echo alive > marker) & sleep 15" }, null);
+    sg.timeout_ms = 300;
+    const t0 = gen.nowMs();
+    try std.testing.expect(gen.runScriptGen(a, &sg, fixture_root) == null);
+    try std.testing.expect(gen.nowMs() - t0 < 3000);
+    try sys_io.sleep(.fromSeconds(3), .awake); // past the child's 2 s: it must be dead
+    try std.testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(sys_io, fixture_root ++ "/marker", .{}));
 }
 
 test "script gen: argv is exec'd literally (never re-serialized)" {

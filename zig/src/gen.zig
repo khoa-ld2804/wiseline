@@ -14,6 +14,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const builtin = @import("builtin");
 const model = @import("spec/model.zig");
+const win = if (builtin.os.tag == .windows) @import("platform/windows.zig") else struct {};
 
 /// Blocking debug io (repo pattern: history.zig / session.zig).
 const sys_io: std.Io = std.Options.debug_io;
@@ -642,7 +643,7 @@ fn normalizeCrLfInPlace(bytes: []u8) []const u8 {
 /// into one error.
 fn runCommand(alloc: Allocator, argv: []const []const u8, cwd: []const u8, timeout_ms: u64) ?[]u8 {
     if (builtin.os.tag == .windows) {
-        return null; // process spawning lands with the Windows backend
+        return win.runCaptured(alloc, argv, cwd, timeout_ms, max_generator_output);
     }
     if (argv.len == 0) return null;
 
