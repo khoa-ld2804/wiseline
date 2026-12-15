@@ -15,18 +15,18 @@ what is on your command line.
 
 ## Status
 
-**Alpha** (stage 1 of a staged build — see `docs/STAGES.md`).
+**Alpha 5** (`v0.1.0-alpha.5`) — see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
-| Wrapped `bash` / `zsh` / `fish` sessions | working (bash e2e-tested) |
+| Wrapped `bash` / `zsh` / `fish` sessions (Linux/macOS), `pwsh` / `cmd` / Git Bash (Windows) | working (bash e2e-tested; Windows runtime verification in progress) |
 | Ghost text (→ / End / Ctrl-E accept) | working |
 | Popup + description pane, icons, active-row highlight | working |
 | 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working |
 | Subcommand / option / arg completion, quoting on accept | working |
-| Generators (git branches, cargo, rustup, …), filepaths/folders/history templates | working |
+| Generators (git branches, cargo, rustup, aws profiles, …), filepaths/folders/history templates | working |
 | Usage-ranked history (count × recency) | working |
-| Windows ConPTY session (pwsh + Git Bash + cmd, `v0.1.0-alpha.2+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
+| Windows ConPTY session (`--shell pwsh\|cmd\|bash`, `v0.1.0-alpha.4+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
 | npm/zoxide/docker curated generators | stage 4 |
 
 Prebuilt binaries (linux/darwin/windows, hermetic container builds):
@@ -38,6 +38,7 @@ Prebuilt binaries (linux/darwin/windows, hermetic container builds):
 go build -ldflags "-s -w" -o ~/.local/bin/wis ./cmd/wis
 wis start --shell bash        # wrap a shell now
 wis init bash --install-rc    # auto-wrap every interactive bash
+wis init pwsh --install-rc    # auto-wrap every PowerShell window (Windows)
 ```
 
 ## CLI
