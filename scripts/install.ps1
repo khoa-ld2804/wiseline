@@ -112,8 +112,12 @@ if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and -no
 }
 
 function Backup-File([string]$path) {
-    $bak = "$path.bak-wiseline-$(Get-Date -Format yyyyMMdd-HHmmss)"
-    Copy-Item -LiteralPath $path -Destination $bak -Force
+    # Never overwrite a backup: two steps on one file within the same second
+    # (old-hook removal, then wiring) would otherwise lose the original.
+    $stamp = Get-Date -Format yyyyMMdd-HHmmss
+    $bak = "$path.bak-wiseline-$stamp"
+    for ($n = 1; Test-Path -LiteralPath $bak; $n++) { $bak = "$path.bak-wiseline-$stamp-$n" }
+    Copy-Item -LiteralPath $path -Destination $bak
     return $bak
 }
 
@@ -215,7 +219,10 @@ function Set-WtCmdProfile([string]$action) {
         return
     }
     $text = [System.IO.File]::ReadAllText($path)
-    $m = [regex]::Match($text, '"name"\s*:\s*"Command Prompt"')
+    # KEY: find the built-in cmd profile by its fixed GUID — the name is
+    # localized (Japanese Windows: "コマンド プロンプト").
+    $m = [regex]::Match($text, '"guid"\s*:\s*"\{0caa0dad-35be-5f56-a8ff-afceeeaa6101\}"')
+    if (-not $m.Success) { $m = [regex]::Match($text, '"name"\s*:\s*"Command Prompt"') }
     if (-not $m.Success) {
         Warn "Command Prompt profile not found in $path — set its commandline to 'wis.exe start --shell cmd' manually"
         return

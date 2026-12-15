@@ -173,6 +173,13 @@ EOF
     esac
 }
 
+backup() { # file — copies it to a backup name that is never reused
+    b="$1.bak-wiseline-$(date +%Y%m%d-%H%M%S)"; n=1
+    while [ -e "$b" ]; do b="$1.bak-wiseline-$(date +%Y%m%d-%H%M%S)-$n"; n=$((n + 1)); done
+    cp "$1" "$b"
+    printf '%s' "$b"
+}
+
 drop_block() { # file, begin, end — removes one marked block in place
     tmp="$1.wis-tmp.$$"
     awk -v b="$2" -v e="$3" '
@@ -186,9 +193,9 @@ drop_block() { # file, begin, end — removes one marked block in place
 wire_file() { # file, kind
     f="$1"; kind="$2"
     if [ -f "$f" ] && grep -Fqx "$LEGACY_BEGIN" "$f" 2>/dev/null; then
-        cp "$f" "$f.bak-wiseline-$(date +%Y%m%d-%H%M%S)"
+        b="$(backup "$f")"
         drop_block "$f" "$LEGACY_BEGIN" "$LEGACY_END"
-        say "replaced the 'wis init' hook in $f"
+        say "replaced the 'wis init' hook in $f (backup: $b)"
     fi
     if [ -f "$f" ] && grep -Fqx "$BLOCK_BEGIN" "$f" 2>/dev/null; then
         # A block from an older install is replaced, not kept: the hook gains
@@ -200,8 +207,7 @@ wire_file() { # file, kind
     mkdir -p "$(dirname "$f")"
     baks=""
     if [ -f "$f" ]; then
-        baks="$f.bak-wiseline-$(date +%Y%m%d-%H%M%S)"
-        cp "$f" "$baks"
+        baks="$(backup "$f")"
         [ -s "$f" ] && printf '\n' >> "$f"
     else
         : > "$f"
