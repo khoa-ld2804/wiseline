@@ -226,6 +226,49 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
     try testing.expect(std.mem.indexOf(u8, out3.items, "xxxxx") != null); // underlay repainted
 }
 
+fn drawItems(cols: u16, n: usize, cursor: isize, out: *std.ArrayList(u8)) !void {
+    const tr = try Tracker.create(alloc, 24, cols);
+    defer tr.destroy();
+    try feedTracker(tr, &.{ "\x1b]6973;PS\x07$ \x1b]6973;PE\x07", "git " });
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    const names = [_][]const u8{ "item0", "item1", "item2", "item3", "item4", "item5", "item6", "item7", "item8", "item9", "item10", "item11" };
+    const descs = [_][]const u8{ "Description of item0", "Description of item1", "Description of item2", "Description of item3", "Description of item4", "Description of item5", "Description of item6", "Description of item7", "Description of item8", "Description of item9", "Description of item10", "Description of item11" };
+    var ranked: [12]spec.Suggestion = undefined;
+    for (0..n) |i| ranked[i] = suggestion(names[i], descs[i], .subcommand);
+    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null);
+}
+
+test "drawPopup: moving past the first page shows the next page" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(100, 12, 6, &out);
+    for ([_][]const u8{ "item5", "item6", "item9" }) |want| {
+        try testing.expect(std.mem.indexOf(u8, out.items, want) != null);
+    }
+    try testing.expect(std.mem.indexOf(u8, out.items, "item4 ") == null);
+    try testing.expect(std.mem.indexOf(u8, out.items, "item10") == null);
+}
+
+test "drawPopup: wide terminal puts the description beside the list" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(100, 3, 0, &out);
+    var rows = std.mem.splitSequence(u8, out.items, "\x1b[1E");
+    _ = rows.next(); // before the move to the first popup row
+    const first = rows.next().?;
+    try testing.expect(std.mem.indexOf(u8, first, "item0") != null);
+    try testing.expect(std.mem.indexOf(u8, first, "Description of item0") != null);
+}
+
+test "drawPopup: narrow terminal stacks the description under the list" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(60, 3, 0, &out);
+    const desc_at = std.mem.indexOf(u8, out.items, "Description of item0").?;
+    try testing.expect(desc_at > std.mem.indexOf(u8, out.items, "item2").?);
+}
+
 test "drawPopup: too-small terminal draws nothing" {
     const tr = try Tracker.create(alloc, 24, 10); // cols < minPopupWidth
     defer tr.destroy();

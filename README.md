@@ -78,7 +78,7 @@ zig build -Drelease=true
 ./zig-out/bin/wis complete 'git ch' --text   # → eckout
 ./zig-out/bin/wis complete 'git ch'          # → checkout (top suggestion)
 ./zig-out/bin/wis specs list --plain
-zig build test                               # 74/74
+zig build test                               # 93 tests; gen tests need sh
 ```
 
 Corpus refresh (build-time only; runtime stays Node-free):

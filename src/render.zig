@@ -236,38 +236,58 @@ pub const Renderer = struct {
             try appendMove(alloc, out, "E", gap + 1);
         }
 
+        // KEY: the description sits in a side pane right of the list when
+        // both fit (as inshellisense draws it); narrow terminals stack it
+        // under the list. Widths are rendered cells: padded() fills width-1,
+        // + 2 borders.
+        const cols_i: i64 = @intCast(cols);
+        const list_cells: i64 = @min(suggestion_width, cols_i) + 1;
+        const desc_cells: i64 = description_width + 1;
+        const side = desc.len != 0 and suggestions.len != 0 and cols_i >= list_cells + desc_cells;
+        const box_cells: i64 = if (side) list_cells + desc_cells else @min(suggestion_width, cols_i - 2) + 2;
         // KEY: horizontal padding keeps the box at the cursor column (where the
         // user is typing), clamped so the box never overflows the right edge —
         // upstream emits this as repeated cursor-right before every row.
-        const sug_box_width: i64 = @min(suggestion_width, @as(i64, @intCast(cols)) - 2) + 2;
-        const padding = clampInt(@intCast(st.cursor_col), 0, @max(@as(i64, @intCast(cols)) - sug_box_width, 0));
+        const padding = clampInt(@intCast(st.cursor_col), 0, @max(cols_i - box_cells, 0));
 
-        const mv = maxVisible(draw_rows);
-        const mv_us: usize = @intCast(mv);
-        var visible = suggestions[0..@min(suggestions.len, mv_us)];
-        const page = pageOf(cursor, mv);
-        if (page > 0) {
-            const skip: usize = @intCast(@min(page * mv, @as(i64, @intCast(visible.len))));
-            visible = visible[skip..];
-        }
+        // KEY: page through the FULL list (paging inside the already-cut first
+        // page showed nothing once the selection moved past it).
+        const per: usize = @intCast(maxVisible(draw_rows));
+        const page: usize = @intCast(@max(pageOf(cursor, @intCast(per)), 0));
+        const start = @min(page * per, suggestions.len);
+        const visible = suggestions[start..@min(start + per, suggestions.len)];
+
+        const desc_lines: []const []const u8 = if (desc.len != 0) try wrapDescription(alloc, desc, cols) else &.{};
+        defer if (desc.len != 0) {
+            for (desc_lines) |line| alloc.free(line);
+            alloc.free(desc_lines);
+        };
         var row_idx: i64 = 0;
-        for (visible, 0..) |s, i| {
-            const active = @as(i64, @intCast(i)) == @rem(cursor, mv);
-            const row_str = try suggestionRow(alloc, s, active, cols, r.cfg);
-            defer alloc.free(row_str);
-            r.popup_rows += 1;
-            try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
-            row_idx += 1;
-        }
-
-        // description pane, stacked under the suggestion box
-        if (desc.len != 0 and row_idx < draw_rows - 1) {
-            const wrapped = try wrapDescription(alloc, desc, cols);
-            defer {
-                for (wrapped) |line| alloc.free(line);
-                alloc.free(wrapped);
+        if (side) {
+            for (0..@max(visible.len, @min(desc_lines.len, per))) |i| {
+                const left = if (i < visible.len)
+                    try suggestionRow(alloc, visible[i], @as(isize, @intCast(start + i)) == cursor, cols, r.cfg)
+                else
+                    try std.fmt.allocPrint(alloc, "\x1b[{d}C", .{list_cells}); // list ended; pane continues
+                defer alloc.free(left);
+                const right = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i]) else try alloc.dupe(u8, "");
+                defer alloc.free(right);
+                const row_str = try std.mem.concat(alloc, u8, &.{ left, right });
+                defer alloc.free(row_str);
+                r.popup_rows += 1;
+                try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
+                row_idx += 1;
             }
-            for (wrapped) |line| {
+        } else {
+            for (visible, 0..) |s, i| {
+                const row_str = try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, r.cfg);
+                defer alloc.free(row_str);
+                r.popup_rows += 1;
+                try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
+                row_idx += 1;
+            }
+            // description stacked under the suggestion box
+            for (desc_lines) |line| {
                 if (row_idx >= draw_rows - 1) {
                     break;
                 }
@@ -390,6 +410,12 @@ fn borderedRow(alloc: Allocator, text: []const u8, cols: usize) Allocator.Error!
     const padded_text = try padded(alloc, text, width);
     defer alloc.free(padded_text);
     return borderRow(alloc, padded_text);
+}
+
+fn descPaneRow(alloc: Allocator, line: []const u8) Allocator.Error![]u8 {
+    const body = try padded(alloc, line, description_width);
+    defer alloc.free(body);
+    return borderRow(alloc, body);
 }
 
 fn borderRow(alloc: Allocator, body: []const u8) Allocator.Error![]u8 {
