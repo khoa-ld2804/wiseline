@@ -12,11 +12,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Container runtime: docker if present, else podman. Their CLI surface is
-# identical for everything this script uses. The build runs as the
-# calling user's uid: rootful docker would otherwise leave root-owned
-# artifacts (chmod +x fails); rootless podman maps the uid 1:1 anyway.
+# identical for everything this script uses. The build must run as the
+# calling user: rootful docker would otherwise leave root-owned artifacts
+# (chmod +x fails). A rootless daemon (podman, or docker pointed at a
+# podman socket) already maps the caller as container root — --user there
+# lands on an unwritable subuid, so ask the daemon, don't guess.
 RUNTIME="$(command -v docker || command -v podman)"
-UID_MAP=(--user "$(id -u):$(id -g)")
+UID_MAP=()
+case "$(basename "$RUNTIME")" in
+  docker)
+    if ! "$RUNTIME" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+      UID_MAP=(--user "$(id -u):$(id -g)")
+    fi ;;
+  podman) UID_MAP=(--userns=keep-id) ;;
+esac
 
 ZIG_DIR="${ZIG_DIR:-$HOME/.local/lib/zig-0.17.1}"
 VERSION="$(grep -o '0\.1\.0[^\"]*' src/main.zig | head -1)"
