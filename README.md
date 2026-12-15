@@ -148,14 +148,30 @@ wrapper process with bash running inside: steady RSS after the
 engine settles, and after opening an `aws` popup (~400 service
 suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 
+### Windows 11 — 1000 cold `complete` queries (2026-12-15)
+
+| Engine | median | p95 | peak memory | same list as Go |
+|---|---:|---:|---:|---:|
+| **wiseline-zig** | **20.8 ms** | **39.7 ms** | **5.7 MB** | 1000/1000 |
+| wiseline (Go) | 31.5 ms | 66.4 ms | 12.7 MB | — |
+| inshellisense-rs 0.1.0 | 50.5 ms | 79.9 ms | 22.1 MB | 921/1000 |
+| inshellisense (Microsoft) 0.1.2 | 152.8 ms | 302.1 ms | 47.0 MB | 810/1000 |
+
+Spawn included (Windows process creation alone is ~18–27 ms), 4 workers,
+same box, same queries. Method and why the lists differ: `docs/BENCH.md`.
+
 ## Credits
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
-(400+ contributors, MIT), extracted directly from its source (`src/*.ts`) by
-`tools/spec-extractor` (`scripts/update-corpus.sh` in wiseline-zig), with
-curated generator patches aligned to Microsoft's bundled specs (e.g. node's
-`mjs`/`js`/`cjs` script extensions). The extractor is adapted from the
-MIT-licensed inshellisense-rs extractor (notice in `tools/spec-extractor/`).
+(400+ contributors, MIT). The shipped corpus is inshellisense-rs's
+extraction of those specs, plus curated generator patches aligned to
+Microsoft's bundled specs (e.g. node's `mjs`/`js`/`cjs` script extensions)
+and, for Cobra CLIs (kubectl, helm, gh, docker, podman), every subcommand and
+flag the CLI itself reports via `__complete`. `tools/spec-extractor` in
+wiseline-zig rebuilds from withfig source directly but is not at parity yet
+(it drops generators whose postProcess is a JS closure). The extractor is
+adapted from the MIT-licensed inshellisense-rs extractor (notice in
+`tools/spec-extractor/`).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). This project is not affiliated with Microsoft, Amazon, or Fig.
 "IntelliSense" is a registered trademark of Microsoft Corporation.

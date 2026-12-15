@@ -55,6 +55,46 @@ tiny entry) instead of an arena like the real binary. Fixing only the
 probe allocator brought Zig to ~2.6 ms (real Zig binary ~2.1 ms); the
 parity lists were unaffected.
 
+## 1000-query differential on Windows 11 (2026-12-15)
+
+1000 queries: `<spec> ` for every spec, then `<spec> <first two letters of
+its first suggestion>` up to 1000. Each query is a cold `complete` process
+(spawn included), 4 concurrent workers, engines interleaved per query, idle
+machine, sandboxed env (empty KUBECONFIG/AWS config, unreachable
+DOCKER_HOST, no GitHub token). Memory = median PeakWorkingSetSize.
+
+| Engine | median | p95 | mean | peak memory | full lists = Go | top-1 = Go |
+|---|---:|---:|---:|---:|---:|---:|
+| **Zig** (ReleaseFast) | **20.8 ms** | **39.7 ms** | **25.8 ms** | **5.7 MB** | **1000/1000** | **1000/1000** |
+| Go | 31.5 ms | 66.4 ms | 39.0 ms | 12.7 MB | — | — |
+| inshellisense-rs 0.1.0 | 50.5 ms | 79.9 ms | 55.7 ms | 22.1 MB | 921/1000 | 982/1000 |
+| Microsoft inshellisense 0.1.2 | 152.8 ms | 302.1 ms | 233.8 ms | 47.0 MB | 810/1000 | 883/1000 |
+
+Windows process creation alone costs ~18–27 ms, so every engine sits well
+above its Linux numbers; the ordering is the same.
+
+Where the other engines disagree with Go/Zig (same withfig specs, different
+semantics):
+
+| Cause | inshellisense-rs | Microsoft | Example |
+|---|---:|---:|---|
+| Two-name option shown by its other name | 32 | 28 | awsume `["-cls", "-csl"]`: Go `-cls`, others `-csl` |
+| `dependsOn` option hidden until its dependency is typed | 31 | — | autocannon `--body` needs `-H` |
+| Extra entries | 12 | 78 | Microsoft adds cwd paths (`..`); rs adds `cargo +` |
+| Same names, different order on priority ties | 1 | 37 | `pnpm `, `appwrite ` |
+| Empty result | — | 30 | `ampx `, `aws `, `az ` |
+| Go/Zig empty, the other has results | 3 | 9 | `bunx ` (npm package list from a script) |
+
+Microsoft printed no output at all for `nx ` and `nx in` (998/1000 valid).
+
+**Pitfall:** Go runs Fig generator scripts on Windows, and scripts like
+`until [[ -f package.json ]] || [[ $PWD = '/' ]]; do cd ..; done` never end
+outside a project directory; on timeout only the outer process dies and the
+msys bash loop keeps a core busy. Two earlier runs were 2–4× slower for
+every engine because of these orphans. The run above reaped orphaned loops
+every 2 s (11 during the run). Zig does not run script generators on
+Windows.
+
 ## Build time
 
 - Go: `go build -ldflags "-s -w" -o wis ./cmd/wis` — 3.16 s clean
