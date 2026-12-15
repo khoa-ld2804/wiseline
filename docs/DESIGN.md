@@ -103,7 +103,8 @@ already-accepted option tokens, and whether we arrived via an option.
 ## 5. Suggestion engine (`internal/suggest`)
 
 Ranks candidates from three sources — subcommand names, options (gated by
-`isRepeatable`/`exclusiveOn`/`dependsOn`), and arg-driven suggestions —
+`isRepeatable`/`exclusiveOn`; `dependsOn` options stay visible, matching
+Microsoft inshellisense), and arg-driven suggestions —
 filtered case-insensitively (flags included: `-c` surfaces both `-c` and
 `-C`), then stably sorted: exact-case prefix first, then priority desc.
 File/folder candidates match by **substring on the basename**, not prefix

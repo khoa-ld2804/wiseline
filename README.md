@@ -15,7 +15,7 @@ what is on your command line.
 
 ## Status
 
-**Alpha 5** (`v0.1.0-alpha.5`) — see `docs/STAGES.md`.
+**Alpha 6** (`v0.1.0-alpha.6`) — see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
@@ -105,7 +105,7 @@ user TTY ──keys──▶ wis session (raw mode)
                     ├─ unconsumed bytes ──▶ PTY ──▶ real bash/zsh/fish
                     ├─ PTY output ── OSC-6973 scan ──▶ vt100 tracker ──▶ ANSI passthrough
                     └─ suggestion engine (background goroutine)
-                          spec registry: ISHBNDL1 bundle, index + zstd frames, lazy
+                          spec registry: WISC corpus, per-spec zlib blobs + binary records, lazy
                           generators: argv exec with timeout, memoized per token
                           history: shell files + ~/.local/share/wiseline/usage.jsonl
                                 ▼
@@ -151,7 +151,9 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
 (400+ contributors, MIT) via the statically-extracted corpus of
-[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT).
+[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT), with
+curated generator patches aligned to Microsoft's bundled specs (e.g. node's
+`mjs`/`js`/`cjs` script extensions).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). This project is not affiliated with Microsoft, Amazon, or Fig.
 "IntelliSense" is a registered trademark of Microsoft Corporation.

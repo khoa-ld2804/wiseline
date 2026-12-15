@@ -131,7 +131,7 @@ func SuggestionsForArg(
 			})
 		case spec.GenTemplate:
 			// generator form of a template: folders adds ".."
-			got = TemplateSuggestions(g.Template, cwd, partial, history, helpSubcommands, true)
+			got = TemplateSuggestionsExt(g.Template, cwd, partial, history, helpSubcommands, true, g.Extensions)
 		case spec.GenGlob:
 			got = runGlob(ctx, g.Pattern, cwd)
 		case spec.GenFileExists:
@@ -157,8 +157,25 @@ func TemplateSuggestions(
 	helpSubcommands []spec.Subcommand,
 	viaGenerator bool,
 ) []spec.Suggestion {
+	return TemplateSuggestionsExt(tmpl, cwd, partial, history, helpSubcommands, viaGenerator, nil)
+}
+
+// TemplateSuggestionsExt is TemplateSuggestions plus the generator-level
+// extension filter (Fig's filepaths({extensions}) generator, e.g. node's
+// js/mjs/cjs script args).
+func TemplateSuggestionsExt(
+	tmpl spec.Template,
+	cwd, partial string,
+	history []string,
+	helpSubcommands []spec.Subcommand,
+	viaGenerator bool,
+	extensions []string,
+) []spec.Suggestion {
 	switch tmpl {
 	case spec.TmplFilepaths:
+		if len(extensions) > 0 {
+			return listExtensionFilepaths(cwd, partial, extensions)
+		}
 		return listPaths(cwd, partial, false, false)
 	case spec.TmplFolders:
 		out := listPaths(cwd, partial, true, viaGenerator)
@@ -272,6 +289,101 @@ func listPaths(cwd, prefix string, dirsOnly, addParent bool) []spec.Suggestion {
 			p50 := uint8(50)
 			out = append(out, spec.Suggestion{Name: "..", Type: spec.TypeFolder, Priority: &p50, External: true})
 		}
+	}
+	return out
+}
+
+// listExtensionFilepaths mirrors Fig's filepaths generator with extensions:
+// matching files first (visible, hidden), then folders (visible, hidden),
+// then ".."; files 76 / folders 60 matches Microsoft inshellisense.
+func listExtensionFilepaths(cwd, prefix string, extensions []string) []spec.Suggestion {
+	dir, base := SplitPathPrefix(prefix)
+	baseLower := strings.ToLower(base)
+
+	target := cwd
+	if dir != "" {
+		target = expandTilde(dir)
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(cwd, target)
+		}
+	}
+
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		return nil
+	}
+	type row struct {
+		name  string
+		isDir bool
+	}
+	var fileVisible, fileHidden, dirVisible, dirHidden []row
+	extOK := func(name string) bool {
+		for _, ext := range extensions {
+			if strings.HasSuffix(name, "."+ext) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 {
+			if st, err := os.Stat(filepath.Join(target, name)); err == nil {
+				isDir = st.IsDir()
+			}
+		}
+		if !isDir && !extOK(name) {
+			continue
+		}
+		// Fig's filepaths generator matches by case-insensitive prefix and
+		// hides dotfiles unless the typed basename starts with "." (or is empty).
+		if !strings.HasPrefix(strings.ToLower(name), baseLower) {
+			continue
+		}
+		hidden := strings.HasPrefix(name, ".") && name != "." && name != ".."
+		if hidden && base != "" && !strings.HasPrefix(base, ".") {
+			continue
+		}
+		r := row{name: dir + name, isDir: isDir}
+		switch {
+		case isDir && hidden:
+			dirHidden = append(dirHidden, r)
+		case isDir:
+			dirVisible = append(dirVisible, r)
+		case hidden:
+			fileHidden = append(fileHidden, r)
+		default:
+			fileVisible = append(fileVisible, r)
+		}
+	}
+	sortRows := func(rs []row) {
+		sort.Slice(rs, func(i, j int) bool { return rs[i].name < rs[j].name })
+	}
+	sortRows(fileVisible)
+	sortRows(fileHidden)
+	sortRows(dirVisible)
+	sortRows(dirHidden)
+
+	pFile := uint8(76)
+	pDir := uint8(60)
+	out := make([]spec.Suggestion, 0, len(fileVisible)+len(fileHidden)+len(dirVisible)+len(dirHidden)+1)
+	appendRows := func(rs []row, p *uint8) {
+		for _, r := range rs {
+			typ := spec.TypeFile
+			if r.isDir {
+				typ = spec.TypeFolder
+			}
+			out = append(out, spec.Suggestion{Name: r.name, Type: typ, Priority: p, External: true})
+		}
+	}
+	appendRows(fileVisible, &pFile)
+	appendRows(fileHidden, &pFile)
+	appendRows(dirVisible, &pDir)
+	appendRows(dirHidden, &pDir)
+
+	if dir == "" && strings.Contains("..", baseLower) {
+		out = append(out, spec.Suggestion{Name: "..", Type: spec.TypeFolder, Priority: &pDir, External: true})
 	}
 	return out
 }

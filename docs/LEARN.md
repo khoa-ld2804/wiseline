@@ -26,8 +26,9 @@ JSON handling is the lesson:
   because Fig specs were hand-written by 400 people over years. The array
   form must be tried FIRST — decoding `[]` into a struct would silently
   produce one phantom empty arg.
-- KEY: `--opt=PLACEHOLDER` normalizes to `--opt=`; the tokenizer splits
-  typed input at `=`, so the bare `--opt` token must still match.
+- KEY: `--opt=PLACEHOLDER` is kept verbatim for display (Microsoft
+  inshellisense shows the placeholder); the tokenizer splits typed input
+  at `=`, so matching compares the name only up to `=`.
 
 ## Stop 2 — the tokenizer (`internal/spec/parser.go` + `parser_test.go`)
 

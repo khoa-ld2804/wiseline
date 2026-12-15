@@ -32,7 +32,7 @@ import (
 var wiscCorpus []byte
 
 const wiscMagic = "WISC1"
-const wiscVersion = 1
+const wiscVersion = 2
 
 // wiscEntry is one index record: a name pointing at a zlib blob.
 // isPrimary marks the spec's real name; alias entries point at the same
@@ -647,9 +647,6 @@ func decodeWiscOpt(r *wiscReader) (*Opt, error) {
 			o.Args[i] = *a
 		}
 	}
-	// KEY: the corpus stores Fig's original spelling (`--opt=PLACEHOLDER`);
-	// the bundle path normalized at JSON parse time, so decode does the same.
-	normalizeOptNames(o.Names)
 	return o, nil
 }
 
@@ -802,6 +799,9 @@ func decodeWiscGen(r *wiscReader) (*Generator, error) {
 		return nil, err
 	}
 	g.Kind = GeneratorKind(kind)
+	if g.Extensions, err = r.strList(); err != nil {
+		return nil, err
+	}
 	if template, err = r.str(); err != nil {
 		return nil, err
 	}

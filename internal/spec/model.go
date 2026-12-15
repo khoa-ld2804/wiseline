@@ -102,6 +102,7 @@ type Generator struct {
 	Path            string        `json:"path"`     // kind == "file_exists_then"
 	ContentContains *string       `json:"content_contains"`
 	Subcommand      *Subcommand   `json:"subcommand"`
+	Extensions      []string      `json:"extensions"` // kind == "template": restrict filepaths by extension
 }
 
 // ScriptGen is the payload of the "script" generator kind.
@@ -267,7 +268,6 @@ func (o *Opt) UnmarshalJSON(data []byte) error {
 	if err := unmarshalArgs(data, &p.Args); err != nil {
 		return err
 	}
-	normalizeOptNames(p.Names)
 	*o = Opt(p)
 	return nil
 }
@@ -372,17 +372,17 @@ func unmarshalArgs(data []byte, dst *[]Arg) error {
 	return fmt.Errorf("args: expected object or array")
 }
 
-// normalizeOptNames rewrites `--opt=PLACEHOLDER` into the attach form `--opt=`.
-// KEY: the tokenizer splits typed input at `=`, producing a bare `--opt`
-// token that must still match; matching strips the trailing `=`.
-func normalizeOptNames(names []string) {
-	for i, n := range names {
-		if strings.HasPrefix(n, "-") {
-			if head, _, ok := strings.Cut(n, "="); ok && head != "" {
-				names[i] = head + "="
-			}
+// optionNameHead returns the option spelling before `=`, so the spec form
+// `--opt=PLACEHOLDER` matches the bare `--opt` token the tokenizer emits for
+// `--opt=value`. The full name is kept for display (Microsoft inshellisense
+// shows the placeholder).
+func optionNameHead(n string) string {
+	if strings.HasPrefix(n, "-") {
+		if head, _, ok := strings.Cut(n, "="); ok && head != "" {
+			return head
 		}
 	}
+	return n
 }
 
 // Name returns the primary (first) name of a subcommand.
@@ -403,10 +403,11 @@ func (s *Subcommand) Matches(token string) bool {
 	return false
 }
 
-// Matches reports whether token names this option (trailing `=` tolerated).
+// Matches reports whether token names this option (`--opt` matches
+// `--opt=PLACEHOLDER`).
 func (o *Opt) Matches(token string) bool {
 	for _, n := range o.Names {
-		if n == token || strings.TrimSuffix(n, "=") == token {
+		if n == token || optionNameHead(n) == token {
 			return true
 		}
 	}

@@ -195,7 +195,8 @@ func (e *Engine) suggestions(ctx context.Context, line, cwd string, activeToken 
 			if opt.Hidden {
 				continue
 			}
-			// repeat / exclusiveOn / dependsOn gates
+			// repeat / exclusiveOn gates (Microsoft inshellisense shows
+			// dependsOn options regardless of whether the dependency is set)
 			timesUsed := 0
 			for _, n := range opt.Names {
 				timesUsed += spec.CountAccepted(result.AcceptedOptionTokens, n)
@@ -211,18 +212,6 @@ func (e *Engine) suggestions(ctx context.Context, line, cwd string, activeToken 
 				}
 			}
 			if excluded {
-				continue
-			}
-			missingDep := len(opt.DependsOn) > 0
-			if missingDep {
-				for _, d := range opt.DependsOn {
-					if spec.OptionSatisfied(result.PersistentOptions, result.AcceptedOptionTokens, d) {
-						missingDep = false
-						break
-					}
-				}
-			}
-			if missingDep {
 				continue
 			}
 			if result.PositionalArgsConsumed && result.Subcommand.ParserDirectives.OptionsMustPrecedeArguments {

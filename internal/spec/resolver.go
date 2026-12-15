@@ -396,7 +396,7 @@ func findOption(opts []*Opt, token string, caseInsensitive bool) *Opt {
 	for _, o := range opts {
 		for _, n := range o.Names {
 			if caseInsensitive {
-				if lower(n) == lower(token) || lower(trimSuffix(n, "=")) == lower(token) {
+				if lower(n) == lower(token) || lower(optionNameHead(n)) == lower(token) {
 					return o
 				}
 			} else if o.Matches(token) {

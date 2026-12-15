@@ -55,9 +55,13 @@ func PickPrimary(names []string, partial string) (string, bool) {
 }
 
 // NameEq compares an accepted token against a declared option name;
-// trailing `=` on either side is tolerated (--opt=PLACEHOLDER normalization).
+// `--opt=PLACEHOLDER` matches the bare `--opt` token the tokenizer emits.
 func NameEq(a, b string) bool {
-	return a == b || strings.TrimSuffix(a, "=") == b || strings.TrimSuffix(b, "=") == a
+	if a == b {
+		return true
+	}
+	ah, bh := optionNameHead(a), optionNameHead(b)
+	return ah == bh || ah == strings.TrimSuffix(b, "=") || bh == strings.TrimSuffix(a, "=")
 }
 
 // CountAccepted counts how many times name appears among typed option tokens.
