@@ -170,15 +170,13 @@ func cmdInit(args []string) {
 		fmt.Print(snippet)
 		return
 	}
-	rc := rcPath(shell)
-	if rc == "" {
-		fmt.Fprintf(os.Stderr, "wis: cannot resolve the rc path for %s\n", shell)
-		os.Exit(1)
-	}
 	// PowerShell profiles differ per edition (pwsh 7 / Windows
 	// PowerShell 5.1) and may sit in a redirected Documents folder;
 	// install into every candidate instead of guessing one, creating
 	// files that do not exist yet (a fresh Windows box has none).
+	// KEY: this branch must run before rcPath — rcPath has no single
+	// file for pwsh, and checking it first made `init pwsh --install-rc`
+	// (what install.ps1 runs) fail with "cannot resolve the rc path".
 	var targets []string
 	if shell == history.Pwsh {
 		targets = pwshProfilePaths()
@@ -196,6 +194,11 @@ func cmdInit(args []string) {
 		fmt.Println("wis: verify with: pwsh -Command 'Get-Content $PROFILE' (open a NEW terminal to activate)")
 		return
 	}
+	rc := rcPath(shell)
+	if rc == "" {
+		fmt.Fprintf(os.Stderr, "wis: cannot resolve the rc path for %s\n", shell)
+		os.Exit(1)
+	}
 	if err := installSnippet(rc, snippet); err != nil {
 		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
 		os.Exit(1)
@@ -204,12 +207,18 @@ func cmdInit(args []string) {
 }
 
 // installSnippet appends the snippet to path unless already present,
-// creating the file (and its directory) when missing.
+// creating the file (and its directory) when missing. An older wiseline
+// block (same markers, different body) is replaced in place: appending
+// would leave the old hook first in the file, and it would keep running.
 func installSnippet(path, snippet string) error {
 	if data, err := os.ReadFile(path); err == nil {
 		if strings.Contains(string(data), strings.TrimSpace(snippet)) {
 			fmt.Printf("wis: already installed in %s\n", path)
 			return nil
+		}
+		if updated, ok := replaceBlock(string(data), strings.TrimSpace(snippet)); ok {
+			fmt.Printf("wis: updated the wiseline block in %s\n", path)
+			return os.WriteFile(path, []byte(updated), 0o644)
 		}
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
@@ -229,6 +238,26 @@ func installSnippet(path, snippet string) error {
 	defer f.Close()
 	_, err = f.WriteString(snippet)
 	return err
+}
+
+const (
+	initBlockStart = "# >>> wiseline init >>>"
+	initBlockEnd   = "# <<< wiseline init <<<"
+)
+
+// replaceBlock swaps the existing marked init block in rc for block (which
+// carries its own markers). ok is false when rc has no complete block.
+func replaceBlock(rc, block string) (string, bool) {
+	start := strings.Index(rc, initBlockStart)
+	if start < 0 {
+		return "", false
+	}
+	end := strings.Index(rc[start:], initBlockEnd)
+	if end < 0 {
+		return "", false
+	}
+	end += start + len(initBlockEnd)
+	return rc[:start] + block + rc[end:], true
 }
 
 // pwshProfilePaths lists every profile a PowerShell edition on this
@@ -263,33 +292,61 @@ func pwshProfilePaths() []string {
 }
 
 func initSnippet(shell history.Shell) string {
-	// Self-contained rc snippet: exec-wraps interactive sessions only.
+	// Self-contained rc snippet: wraps interactive terminal sessions only.
+	//
+	// Every guard below exists because a hook that fires too eagerly breaks
+	// something outside wiseline:
+	//   - `-t 0 && -t 1` / isatty: tools run `bash -i -c '...'` with no
+	//     terminal (editor and agent shell snapshots). Without a TTY
+	//     `wis start` refuses ("start from an interactive terminal"), and
+	//     the tool's command never runs.
+	//   - BASH_EXECUTION_STRING / ZSH_EXECUTION_STRING: launchers such as
+	//     `bash -i -c "claude; exec bash"` must run their command first; the
+	//     shell they exec afterwards gets wrapped.
+	//   - `wis start ... && exit` instead of `exec`: if wis fails to start,
+	//     the user keeps a plain shell rather than a window that closes.
 	switch shell {
 	case history.Bash:
 		return "\n\n# >>> wiseline init >>>\n" +
-			"if [[ $- == *i* ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
+			"# Wrap only a real interactive terminal: no TTY or a -c command means a\n" +
+			"# tool or launcher is running bash; if wis fails you keep a plain shell.\n" +
+			"if [[ $- == *i* ]] && [[ -t 0 && -t 1 ]] && [[ -z \"${BASH_EXECUTION_STRING:-}\" ]] \\\n" +
+			"   && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
 			"   && [[ -z \"${ISTERM:-}\" ]] && command -v wis >/dev/null 2>&1; then\n" +
-			"    exec wis start --shell bash\n" +
+			"    wis start --shell bash && exit\n" +
 			"fi\n# <<< wiseline init <<<\n"
 	case history.Zsh:
 		return "\n\n# >>> wiseline init >>>\n" +
-			"if [[ -o interactive ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
+			"# Wrap only a real interactive terminal: no TTY or a -c command means a\n" +
+			"# tool or launcher is running zsh; if wis fails you keep a plain shell.\n" +
+			"if [[ -o interactive ]] && [[ -t 0 && -t 1 ]] && [[ -z \"${ZSH_EXECUTION_STRING:-}\" ]] \\\n" +
+			"   && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
 			"   && [[ -z \"${ISTERM:-}\" ]] && (( $+commands[wis] )); then\n" +
-			"    exec wis start --shell zsh\n" +
+			"    wis start --shell zsh && exit\n" +
 			"fi\n# <<< wiseline init <<<\n"
 	case history.Fish:
 		return "\n\n# >>> wiseline init >>>\n" +
-			"if status is-interactive; and test -z \"$WISTERM\"; and test -z \"$ISTERM\"; and type -q wis\n" +
-			"    exec wis start --shell fish\n" +
+			"# Wrap only a real interactive terminal; if wis fails you keep a plain shell.\n" +
+			"if status is-interactive; and test -t 0; and test -t 1\n" +
+			"    and test -z \"$WISTERM\"; and test -z \"$ISTERM\"; and type -q wis\n" +
+			"    wis start --shell fish; and exit\n" +
 			"end\n# <<< wiseline init <<<\n"
 	case history.Pwsh:
 		// PowerShell has no exec(): run the wrapper, then exit when it
 		// finished cleanly. A nonzero exit (missing/broken wis) falls
 		// through to `return` — you land in a plain shell instead of a
 		// closed window.
+		// KEY: UserInteractive is also true for `pwsh -Command ...` run
+		// from a console, so the profile would swallow every scripted
+		// PowerShell call. Only a bare console (no arguments beyond
+		// -NoLogo/-Login, no redirected IO) is wrapped.
 		return "\n\n# >>> wiseline init >>>\n" +
+			"# Wrap only a bare interactive console: any extra argument (-Command,\n" +
+			"# -File, -NonInteractive, ...) or redirected IO means a tool is running it.\n" +
 			"if (-not $env:WISELINE -and -not $env:WISTERM -and -not $env:ISTERM -and `\n" +
 			"    $Host.Name -eq 'ConsoleHost' -and [Environment]::UserInteractive -and `\n" +
+			"    -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and `\n" +
+			"    -not ([Environment]::GetCommandLineArgs() | Select-Object -Skip 1 | Where-Object { $_ -notmatch '^-(NoLogo|Login|l)$' }) -and `\n" +
 			"    (Get-Command wis -ErrorAction SilentlyContinue)) {\n" +
 			"    & wis start --shell pwsh\n" +
 			"    if ($LASTEXITCODE -ne 0) { return }\n" +
