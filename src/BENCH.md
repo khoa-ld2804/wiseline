@@ -84,6 +84,47 @@ Also caught and fixed on the way: alias entries that stomp primaries
 real docker primary — primaries win, in both the compiler and the
 reader).
 
+## 200-command differential (2026-12-15)
+
+200 common-command queries (`git`, `docker`, `kubectl`, `npm`, `cargo`,
+`aws`, …) against Go, Zig, inshellisense-rs and Microsoft inshellisense;
+per-query wall time includes process spawn, 4 concurrent workers, same box:
+
+| Engine | median | p95 | mean | full lists equal to Go | top-1 equal |
+|---|---:|---:|---:|---:|---:|
+| Go | 3.66 ms | 8.81 ms | 6.08 ms | — | — |
+| **Zig** | **1.74 ms** | **3.84 ms** | **4.01 ms** | **200/200** | **200/200** |
+| inshellisense-rs | 20.72 ms | 41.41 ms | 23.22 ms | 142/200 | 160/200 |
+| Microsoft Node (inshellisense) | 90.39 ms | 795.35 ms | 190.38 ms | 93/200 | 105/200 |
+
+Single-thread interleaved batch confirms the direction: Zig 2.85 ms vs
+Go 4.24 ms median. Node returned invalid JSON on 4/200 queries (196 ok).
+
+**Benchmark pitfall found and fixed:** the first 200-query run reported
+Zig 10.3 ms vs Go 3.6 ms. The JSON probe used `std.heap.page_allocator`
+for the registry index (thousands of tiny allocations → separate mmap
+sites per entry) instead of the arena the real `wis` binary uses.
+Switching only the probe's allocator to `ArenaAllocator(c_allocator)`
+moved Zig from ~11 ms to ~2.6 ms on the same query (real `wis`: ~2.1 ms).
+Trust the arena-backed numbers; the old table was a harness artifact.
+
+## Build and test time
+
+Same box (i5-12500T, Fedora 45, warm page cache, 2026-12-15), `/usr/bin/time -f '%e s'`:
+
+| Command | wall time |
+|---|---:|
+| `zig build -Drelease=true` (clean local cache, warm Zig global cache) | 19.9 s (659 MB max RSS) |
+| same with a **fresh** `ZIG_GLOBAL_CACHE_DIR` | 83.1 s (1.01 GB max RSS) |
+| `zig build -Drelease=true` again (cached) | 0.02 s |
+| `zig build test` (cached) | 0.01 s |
+| Go reference: `go build -ldflags "-s -w" -o wis ./cmd/wis` (fresh `GOCACHE`) | 3.16 s (285 MB max RSS) |
+
+How to build: `zig build -Drelease=true` → `zig-out/bin/wis`. Corpus
+rebuild: `zig build corpus-compiler && ./zig-out/bin/corpus-compiler`
+(reads `corpus/bundle.bin`, writes `src/spec/corpus/wisc.bin`; Debug-mode
+tool, ~2 min).
+
 ## Remaining levers
 
 - decode directly into the spec's blob pages (zero-copy views) — the

@@ -81,7 +81,10 @@ zig build -Drelease=true
 zig build test                               # 74/74
 ```
 
-Requires Zig 0.17.1 (zls 0.17.0 pairs with it).
+Requires Zig 0.17.1 (zls 0.17.0 pairs with it). Clean release build on the
+reference box: ~20 s with a warm Zig global cache (~83 s with a fresh cache);
+cached rebuild 0.02 s. See `src/BENCH.md` for the 200-command differential
+numbers and method.
 
 ## Layout
 
