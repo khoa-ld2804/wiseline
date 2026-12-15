@@ -3,15 +3,13 @@
 //! command line, and draws ghost text + popups over the passthrough stream.
 //!
 //! STRUCTURE NOTES (Go channels → Zig):
-//! - Go selects over 5 channels (exit/winch/pty/keys/res/engineReady).
-//!   Here: std.posix.poll over [stdin, pty-master] in one loop (pty + keys),
-//!   the child-exit goroutine becomes a waitpid(WNOHANG) check per
-//!   iteration, SIGWINCH sets a flag from the signal handler, the engine
-//!   publishes from a builder thread via a mutex+slot (Go engineReady
-//!   channel semantics), and completion results go through a one-slot
-//!   mutex mailbox (Go resCh) drained by the main loop. The bounded poll
-//!   timeout (8 ms) is what lets the loop check the flag/mailbox without a
-//!   wakeup fd.
+//! - POSIX loop (Zig 0.17 std.Io): std.Io.Select over async blocking reads
+//!   on stdin, the pty master and a self-pipe wake fd; the child-exit
+//!   waiter is an async task blocked in waitpid, and SIGWINCH / engine
+//!   publish / completion responses write one byte to the wake pipe. No
+//!   polling timeout: the loop sleeps until a task completes. Backend:
+//!   std.Io.Threaded (std.Io.Uring does not compile in std 0.17.1).
+//! - Windows loop still polls its reader-thread queues every 8 ms.
 //! - Session-owned strings are duped into `alloc` and freed on replace
 //!   (setOwned); per-response suggestion data lives in the response's own
 //!   arena, swapped (old freed) in applyResponse.
@@ -66,6 +64,45 @@ const SuggestResponse = struct {
     typed: []const u8,
     arena: *std.heap.ArenaAllocator,
 };
+
+/// Result of one async fd read task in the POSIX loop.
+const ReadOutcome = struct {
+    status: enum { ok, eof, err, canceled } = .err,
+    n: usize = 0,
+};
+
+/// std.Io.Select union for the POSIX event loop.
+const LoopEvent = union(enum) {
+    keys: ReadOutcome,
+    pty: ReadOutcome,
+    wake: ReadOutcome,
+    exit: i32,
+};
+
+/// One async blocking read (runs on a std.Io.Threaded worker). Cancellation
+/// (select deinit) returns error.Canceled, reported as `.canceled`.
+fn asyncReadTask(io: std.Io, fd: posix.fd_t, buf: []u8) ReadOutcome {
+    const file: std.Io.File = .{ .handle = fd, .flags = .{ .nonblocking = false } };
+    const n = file.readStreaming(io, &.{buf}) catch |err| switch (err) {
+        error.EndOfStream => return .{ .status = .eof },
+        error.Canceled => return .{ .status = .canceled },
+        else => return .{ .status = .err },
+    };
+    return .{ .status = .ok, .n = n };
+}
+
+/// Async child-exit task: blocks in waitpid and returns the shell exit code
+/// (signal deaths map to 128+signal, matching Go exitCodeOf).
+fn waitChildBlocking(pid: posix.pid_t) i32 {
+    var status: c_int = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (c._errno().* != @backingInt(posix.E.INTR)) return 0;
+    }
+    if (status & 0x7f == 0) return @intCast((status >> 8) & 0xff); // WIFEXITED
+    const sig = status & 0x7f;
+    if (sig != 0x7f) return @intCast(128 + sig); // WIFSIGNALED
+    return 0;
+}
 
 /// What the background builder thread publishes (Go: engineReady chan).
 const EngineBox = struct {
@@ -175,14 +212,19 @@ pub const Session = struct {
     // completion worker thread (joined at exit)
     completion_thread: ?std.Thread = null,
 
-    // Windows loop plumbing (posix ignores these; its poll loop needs no
-    // threads). Reader threads block in ReadFile and hand chunks over
-    // through the queues; the waiter publishes the exit code.
+    // Windows loop plumbing (posix ignores these). Reader threads block in
+    // ReadFile and hand chunks over through the queues; the waiter
+    // publishes the exit code.
     win_mu: Spin = .{},
     win_pty_chunks: std.ArrayListUnmanaged(WinChunk) = .empty,
     win_key_chunks: std.ArrayListUnmanaged(WinChunk) = .empty,
     /// Windows debug log handle (FILE_APPEND_DATA); null until opened.
     debug_handle: if (builtin.os.tag == .windows) ?std.os.windows.HANDLE else void = if (builtin.os.tag == .windows) null else {},
+
+    // POSIX async-loop wake pipe: engine publish, completion responses and
+    // SIGWINCH write one byte; an async task blocks reading it.
+    wake_r: c_int = -1,
+    wake_w: c_int = -1,
 
     // ---- entry point ----
 
@@ -211,6 +253,28 @@ pub const Session = struct {
             return 1;
         };
 
+        if (builtin.os.tag != .windows) {
+            const fds = makeWakePipe() catch |err| {
+                fdWriteAll(2, "wis-zig: wake pipe failed: ");
+                fdWriteAll(2, @errorName(err));
+                fdWriteAll(2, "\n");
+                return 1;
+            };
+            s.wake_r = fds[0];
+            s.wake_w = fds[1];
+        }
+        defer {
+            winch_wake_fd.store(-1, .seq_cst);
+            if (s.wake_r >= 0) {
+                _ = libc_close.close(s.wake_r);
+                s.wake_r = -1;
+            }
+            if (s.wake_w >= 0) {
+                _ = libc_close.close(s.wake_w);
+                s.wake_w = -1;
+            }
+        }
+
         // KEY: completion data (spec index + history + usage log) builds in
         // the background — the shell is already up and the prompt is visible
         // while this runs. The publish check below brings it into the loop.
@@ -228,39 +292,90 @@ pub const Session = struct {
         return s.runPosix();
     }
 
-    /// POSIX loop: poll over [stdin, pty-master] with an 8 ms timeout; the
-    /// child exit comes from waitpid(WNOHANG) each iteration, resizes from
-    /// SIGWINCH. Byte-for-byte the loop this port was verified with.
+    /// POSIX loop on Zig 0.17 std.Io: std.Io.Select over async blocking
+    /// reads of stdin, the pty master and the wake pipe, plus an async
+    /// waitpid task for child exit. Nothing polls on a timer: the loop
+    /// sleeps until a task completes. Uses std.Io.Threaded (the portable
+    /// thread-backed implementation; std.Io.Uring does not compile in
+    /// std 0.17.1).
     fn runPosix(s: *Session) u8 {
         // resize passthrough (SIGWINCH; windows polls the console size)
+        winch_wake_fd.store(s.wake_w, .seq_cst);
         platform.Terminal.installWinchHandler(onWinch);
 
-        const child_pid = if (s.child) |*ch| ch.pid else 0;
+        var threaded = std.Io.Threaded.init(s.alloc, .{
+            .async_limit = .unlimited,
+            .concurrent_limit = .unlimited,
+        });
+        defer threaded.deinit();
+        const io = threaded.io();
 
         var pty_buf: [4096]u8 = undefined;
         var stdin_buf: [1024]u8 = undefined;
+        var wake_buf: [64]u8 = undefined;
+        var drain_buf: [4096]u8 = undefined;
+
+        var sel_buf: [8]LoopEvent = undefined;
+        var sel = std.Io.Select(LoopEvent).init(io, &sel_buf);
+        defer sel.cancelDiscard();
+
+        var keys_armed = false;
+        var pty_armed = false;
+        var wake_armed = false;
+        var exit_armed = false;
 
         while (true) {
             var tick = std.heap.ArenaAllocator.init(s.alloc);
             defer tick.deinit();
             const ta = tick.allocator();
 
-            // poll [stdin, pty]; the timeout drives the flag/mailbox checks
-            var fds: [2]posix.pollfd = undefined;
-            var nfds: usize = 0;
-            var stdin_i: ?usize = null;
-            var pty_i: ?usize = null;
-            if (!s.stdin_dead) {
-                stdin_i = nfds;
-                fds[nfds] = .{ .fd = posix.STDIN_FILENO, .events = posix.POLL.IN, .revents = 0 };
-                nfds += 1;
+            if (!keys_armed and !s.stdin_dead) {
+                keys_armed = true;
+                sel.async(.keys, asyncReadTask, .{ io, posix.STDIN_FILENO, stdin_buf[0..] });
             }
-            if (!s.pty_dead and s.child != null) {
-                pty_i = nfds;
-                fds[nfds] = .{ .fd = s.child.?.master, .events = posix.POLL.IN, .revents = 0 };
-                nfds += 1;
+            if (!pty_armed and !s.pty_dead and s.child != null) {
+                pty_armed = true;
+                sel.async(.pty, asyncReadTask, .{ io, s.child.?.master, pty_buf[0..] });
             }
-            _ = posix.poll(fds[0..nfds], 8) catch {};
+            if (!wake_armed and s.wake_r >= 0) {
+                wake_armed = true;
+                sel.async(.wake, asyncReadTask, .{ io, @as(posix.fd_t, @intCast(s.wake_r)), wake_buf[0..] });
+            }
+            if (!exit_armed and s.child != null and !s.exited) {
+                exit_armed = true;
+                sel.async(.exit, waitChildBlocking, .{s.child.?.pid});
+            }
+
+            const ev = sel.await() catch return 1;
+
+            switch (ev) {
+                .keys => |outcome| {
+                    keys_armed = false;
+                    switch (outcome.status) {
+                        .ok => s.handleKeys(ta, stdin_buf[0..outcome.n]),
+                        .eof, .err => s.stdin_dead = true,
+                        .canceled => {},
+                    }
+                },
+                .pty => |outcome| {
+                    pty_armed = false;
+                    switch (outcome.status) {
+                        .ok => s.handlePTY(pty_buf[0..outcome.n]),
+                        .eof, .err => s.pty_dead = true,
+                        .canceled => {},
+                    }
+                },
+                .wake => |outcome| {
+                    wake_armed = false;
+                    _ = outcome;
+                },
+                .exit => |code| {
+                    exit_armed = false;
+                    s.exit_code = code;
+                    s.exited = true;
+                    s.drain(&drain_buf);
+                },
+            }
 
             if (winch_pending.swap(false, .seq_cst)) {
                 // resize passthrough
@@ -270,31 +385,6 @@ pub const Session = struct {
                 } else |_| {}
                 s.renderer.clear(s.alloc, &s.out) catch {};
                 s.writeBuf();
-                continue;
-            }
-
-            if (pty_i) |i| {
-                if ((fds[i].revents & (posix.POLL.IN | posix.POLL.ERR | posix.POLL.HUP)) != 0) {
-                    if (s.readPty(&pty_buf)) |n| {
-                        if (n > 0) s.handlePTY(pty_buf[0..n]);
-                    } else {
-                        // child output closed forever: stop polling the fd —
-                        // a closed channel is always ready and would spin
-                        // the loop (Go sets the channel nil — same rule).
-                        s.pty_dead = true;
-                    }
-                }
-            }
-
-            if (stdin_i) |i| {
-                if ((fds[i].revents & (posix.POLL.IN | posix.POLL.ERR | posix.POLL.HUP)) != 0) {
-                    const n = posix.read(posix.STDIN_FILENO, &stdin_buf) catch 0;
-                    if (n > 0) {
-                        s.handleKeys(ta, stdin_buf[0..n]);
-                    } else {
-                        s.stdin_dead = true;
-                    }
-                }
             }
 
             // Engine published from the background builder; from here on
@@ -303,15 +393,6 @@ pub const Session = struct {
 
             // completion result mailbox (Go: case res := <-resCh)
             s.takeResponse();
-
-            // child exit: drain the exited pty briefly (Go: exitCh case)
-            if (!s.exited) {
-                if (pollChildExit(child_pid)) |code| {
-                    s.exit_code = code;
-                    s.exited = true;
-                    s.drain(&pty_buf);
-                }
-            }
 
             // suggestion work first so its UI bytes flush in the same write.
             s.maybeRequest();
@@ -330,8 +411,7 @@ pub const Session = struct {
     /// output cannot be polled like fds, so reader threads block in
     /// ReadFile and hand chunks through queues; the waiter publishes the
     /// exit code; the console size is polled (no SIGWINCH). The tick stays
-    /// 8 ms — the same cadence as runPosix's poll timeout, so suggestion
-    /// timing matches.
+    /// 8 ms.
     fn runWindows(s: *Session) u8 {
         _ = std.Thread.spawn(.{}, windowsPtyReader, .{s}) catch null;
         _ = std.Thread.spawn(.{}, windowsKeyReader, .{s}) catch null;
@@ -431,31 +511,6 @@ pub const Session = struct {
     }
 
     // ---- pty / child plumbing ----
-
-    /// One pty chunk; null = the pty is closed (child gone).
-    fn readPty(s: *Session, buf: []u8) ?usize {
-        const ch = s.child orelse return null;
-        const n = posix.read(ch.master, buf) catch |err| switch (err) {
-            error.WouldBlock => return 0,
-            else => return null, // EIO: child is gone
-        };
-        if (n == 0) return null;
-        return n;
-    }
-
-    /// pollChildExit reports the child's exit code the iteration after it
-    /// dies (waitpid WNOHANG), or null while it lives. Signal deaths map to
-    /// the usual 128+sig shell convention (Go exitCodeOf).
-    fn pollChildExit(pid: posix.pid_t) ?i32 {
-        if (builtin.os.tag == .windows) return null; // windows: Child.wait thread
-        var status: c_int = 0;
-        const rc = waitpid(pid, &status, 1); // WNOHANG
-        if (rc <= 0) return null;
-        if (status & 0x7f == 0) return @intCast((status >> 8) & 0xff); // WIFEXITED
-        const sig = status & 0x7f;
-        if (sig != 0x7f) return @intCast(128 + sig); // WIFSIGNALED
-        return 0;
-    }
 
     /// drain reads the exited child's remaining output for up to 300 ms so
     /// exit-screen text (motd, last prints) reaches the user.
@@ -863,6 +918,12 @@ pub const Session = struct {
         s.completion_thread = t;
     }
 
+    /// Writes one byte to the wake pipe (non-blocking, safe from a signal
+    /// handler and from background threads working on this Session).
+    fn wakePipeWrite(s: *Session) void {
+        wakeFdWrite(s.wake_w);
+    }
+
     fn completionWorker(s: *Session, seq: i64, line: []const u8, cwd: []const u8) void {
         defer {
             s.alloc.free(line);
@@ -894,6 +955,7 @@ pub const Session = struct {
         s.res_mu.lock();
         s.res_slot = .{ .seq = seq, .completion = completion, .typed = typed_copy, .arena = arena_box };
         s.res_mu.unlock();
+        s.wakePipeWrite();
     }
 
     /// takeResponse drains the completion mailbox onto the main loop
@@ -1225,6 +1287,7 @@ fn engineBuilder(s: *Session) void {
     s.engine_mu.lock();
     s.engine_slot = box;
     s.engine_mu.unlock();
+    s.wakePipeWrite();
 }
 
 // ================= spawn =================
@@ -1713,12 +1776,14 @@ const Spin = struct {
     }
 };
 
-// The signal handler only flips this flag (async-signal-safe); the loop
-// consumes it at its 8 ms cadence.
+// The signal handler flips this flag and writes one byte to the wake pipe
+// (both async-signal-safe); the loop consumes the flag on the next event.
 var winch_pending = std.atomic.Value(bool).init(false);
+var winch_wake_fd = std.atomic.Value(c_int).init(-1);
 
 fn onWinch(_: posix.SIG) callconv(.c) void {
     winch_pending.store(true, .seq_cst);
+    wakeFdWrite(winch_wake_fd.load(.seq_cst));
 }
 
 /// Milliseconds since an arbitrary epoch (CLOCK_MONOTONIC) — the echo
@@ -1740,6 +1805,38 @@ fn clockRealtimeMs() i64 {
 }
 
 extern "c" fn waitpid(pid: posix.pid_t, status: ?*c_int, options: c_int) posix.pid_t;
+extern "c" fn fcntl(fd: c_int, cmd: c_int, ...) c_int;
+
+/// Namespaced so the bare `close` lookup inside Session never finds this.
+const libc_close = struct {
+    extern "c" fn close(fd: c_int) c_int;
+};
+
+/// Self-pipe for POSIX loop wakeups; write end is non-blocking so writes
+/// from a signal handler or background thread never block.
+fn makeWakePipe() ![2]c_int {
+    var fds: [2]c_int = undefined;
+    if (c.pipe(&fds) != 0) return error.PipeFailed;
+    errdefer {
+        _ = libc_close.close(fds[0]);
+        _ = libc_close.close(fds[1]);
+    }
+    const o_nonblock: c_ulong = @as(c_ulong, 1) << @bitOffsetOf(posix.O, "NONBLOCK");
+    const cur = fcntl(fds[1], @as(c_int, posix.F.GETFL), @as(c_int, 0));
+    if (cur < 0) return error.FcntlFailed;
+    if (fcntl(fds[1], @as(c_int, posix.F.SETFL), cur | @as(c_int, @intCast(o_nonblock))) < 0)
+        return error.FcntlFailed;
+    _ = fcntl(fds[0], @as(c_int, posix.F.SETFD), @as(c_int, @intCast(posix.FD_CLOEXEC)));
+    _ = fcntl(fds[1], @as(c_int, posix.F.SETFD), @as(c_int, @intCast(posix.FD_CLOEXEC)));
+    return .{ fds[0], fds[1] };
+}
+
+fn wakeFdWrite(fd: c_int) void {
+    if (builtin.os.tag == .windows) return;
+    if (fd < 0) return;
+    const b = [1]u8{1};
+    _ = c.write(fd, &b, 1);
+}
 
 fn envVal(name: []const u8) ?[]const u8 {
     if (builtin.os.tag == .windows) {
@@ -1981,3 +2078,39 @@ test "replaceAll cursor marker" {
 // The modelEdit/edit-state tests need a live tracker (worker-owned module);
 // the pure-key tests above cover what is testable without it. The full
 // loop is exercised by the python pty smoke harness.
+
+test "asyncReadTask reads pipe data + EOF and wake pipe delivers a byte" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    var threaded = std.Io.Threaded.init(std.heap.c_allocator, .{
+        .async_limit = .unlimited,
+        .concurrent_limit = .unlimited,
+    });
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var fds: [2]c_int = undefined;
+    try std.testing.expect(c.pipe(&fds) == 0);
+    defer {
+        _ = libc_close.close(fds[0]);
+        _ = libc_close.close(fds[1]);
+    }
+    _ = c.write(fds[1], "hi", 2);
+    var buf: [8]u8 = undefined;
+    const r1 = asyncReadTask(io, fds[0], &buf);
+    try std.testing.expectEqual(@as(usize, 2), r1.n);
+    try std.testing.expectEqualStrings("hi", buf[0..r1.n]);
+    _ = libc_close.close(fds[1]);
+    fds[1] = -1;
+    const r2 = asyncReadTask(io, fds[0], &buf);
+    try std.testing.expect(r2.status == .eof);
+
+    const wake = try makeWakePipe();
+    defer {
+        _ = libc_close.close(wake[0]);
+        _ = libc_close.close(wake[1]);
+    }
+    wakeFdWrite(wake[1]);
+    const r3 = asyncReadTask(io, wake[0], &buf);
+    try std.testing.expect(r3.status == .ok);
+    try std.testing.expectEqual(@as(usize, 1), r3.n);
+}

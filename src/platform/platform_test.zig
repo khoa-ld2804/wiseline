@@ -26,8 +26,8 @@ test "posix backend: /bin/sh echo + exit code end-to-end" {
 
     var buf: [4096]u8 = undefined;
     while (true) {
-        // The master fd is nonblocking; poll so the loop only spins when
-        // the shell actually has output or exits.
+        // Poll first so the test only reads when the shell actually has
+        // output or exits (the master fd is blocking).
         var fds = [_]std.posix.pollfd{
             .{ .fd = child.master, .events = std.posix.POLL.IN, .revents = 0 },
         };
