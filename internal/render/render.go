@@ -211,28 +211,55 @@ func (r *Renderer) DrawPopup(
 		w(out, moveDown(gap+1))
 	}
 
+	// KEY: the description sits in a side pane right of the list when both
+	// fit (as inshellisense draws it); narrow terminals stack it under the
+	// list. Widths are rendered cells: padded() fills width-1, + 2 borders.
+	listCells := min(suggestionWidth, cols) + 1
+	descCells := descriptionWidth + 1
+	side := desc != "" && len(suggestions) > 0 && cols >= listCells+descCells
+	boxCells := min(suggestionWidth, cols-2) + 2
+	if side {
+		boxCells = listCells + descCells
+	}
 	// KEY: horizontal padding keeps the box at the cursor column (where the
 	// user is typing), clamped so the box never overflows the right edge —
 	// upstream emits this as repeated cursor-right before every row.
-	sugBoxWidth := min(suggestionWidth, cols-2) + 2
-	padding := clampInt(st.CursorCol, 0, maxInt(cols-sugBoxWidth, 0))
+	padding := clampInt(st.CursorCol, 0, maxInt(cols-boxCells, 0))
 
-	visible := suggestions[:min(len(suggestions), maxVisible(drawRows))]
-	page := pageOf(cursor, maxVisible(drawRows))
-	if page > 0 {
-		visible = visible[min(page*maxVisible(drawRows), len(visible)):]
+	// KEY: page through the FULL list (paging inside the already-cut first
+	// page showed nothing once the selection moved past it).
+	per := maxVisible(drawRows)
+	start := min(pageOf(cursor, per)*per, len(suggestions))
+	visible := suggestions[start:min(start+per, len(suggestions))]
+
+	var descLines []string
+	if desc != "" {
+		descLines = wrapDescription(desc, cols)
 	}
 	rowIdx := 0
-	for i, s := range visible {
-		row := suggestionRow(s, i == cursor%maxVisible(drawRows), cols, r.cfg)
-		r.popupRows++
-		r.emitPopupRow(out, row, rowIdx, drawRows, padding)
-		rowIdx++
-	}
-
-	// description pane, stacked under the suggestion box
-	if desc != "" && rowIdx < drawRows-1 {
-		for _, line := range wrapDescription(desc, cols) {
+	if side {
+		for i := range max(len(visible), min(len(descLines), per)) {
+			var row string
+			if i < len(visible) {
+				row = suggestionRow(visible[i], start+i == cursor, cols, r.cfg)
+			} else {
+				row = sprintf("\x1b[%dC", listCells) // list ended; pane continues
+			}
+			if i < len(descLines) {
+				row += borderRow(padded(descLines[i], descriptionWidth), descriptionWidth)
+			}
+			r.popupRows++
+			r.emitPopupRow(out, row, rowIdx, drawRows, padding)
+			rowIdx++
+		}
+	} else {
+		for i, s := range visible {
+			r.popupRows++
+			r.emitPopupRow(out, suggestionRow(s, start+i == cursor, cols, r.cfg), rowIdx, drawRows, padding)
+			rowIdx++
+		}
+		// description stacked under the suggestion box
+		for _, line := range descLines {
 			if rowIdx >= drawRows-1 {
 				break
 			}
