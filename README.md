@@ -32,7 +32,32 @@ what is on your command line.
 Prebuilt binaries (linux/darwin/windows, hermetic container builds):
 [releases](https://github.com/khoa-ld2804/wiseline/releases).
 
-## Install / run
+## Install
+
+**Linux / macOS — one command.** Downloads the right binary from the latest
+release, verifies its checksum, installs it to `~/.local/bin/wis`, and wires
+every shell installed on the machine (bash / zsh / fish) so new terminals
+wrap themselves automatically:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh
+```
+
+Flags: `--version X`, `--bin-dir DIR`, `--no-init` (install only, no rc edits),
+`--replace-inshellisense` (comments out inshellisense's `is -s ...` hook with
+a backup — only one wrapper can own a shell). Env: `WIS_VERSION`, `WIS_BIN_DIR`.
+
+**Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`,
+adds it to your user PATH, wires PowerShell 7 / Windows PowerShell 5.1
+profiles, and Git Bash if present:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
+```
+
+Flags: `-Version X`, `-BinDir DIR`, `-NoInit`, `-ReplaceInshellisense`.
+
+**Manual / from source:**
 
 ```sh
 go build -ldflags "-s -w" -o ~/.local/bin/wis ./cmd/wis
@@ -40,6 +65,10 @@ wis start --shell bash        # wrap a shell now
 wis init bash --install-rc    # auto-wrap every interactive bash
 wis init pwsh --install-rc    # auto-wrap every PowerShell window (Windows)
 ```
+
+Any binary is a static, self-contained file — grab one from
+[releases](https://github.com/khoa-ld2804/wiseline/releases) if you prefer
+doing it by hand.
 
 ## CLI
 

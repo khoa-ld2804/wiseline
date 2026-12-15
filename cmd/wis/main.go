@@ -20,7 +20,7 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/suggest"
 )
 
-const version = "0.1.0-alpha.5"
+const version = "0.1.0-alpha.6"
 
 func usage() string {
 	return strings.TrimSpace(`
@@ -196,15 +196,11 @@ func cmdInit(args []string) {
 		fmt.Println("wis: verify with: pwsh -Command 'Get-Content $PROFILE' (open a NEW terminal to activate)")
 		return
 	}
-	if _, err := os.Stat(rc); err != nil {
-		fmt.Fprintf(os.Stderr, "wis: %s does not exist yet — create it first\n", rc)
-		os.Exit(1)
-	}
 	if err := installSnippet(rc, snippet); err != nil {
 		fmt.Fprintf(os.Stderr, "wis: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("wis: installed into %s — open a new terminal or `exec %s` to try it\n", rc, shell)
+	fmt.Printf("wis: installed into %s — open a new terminal to try it\n", rc)
 }
 
 // installSnippet appends the snippet to path unless already present,
@@ -272,18 +268,18 @@ func initSnippet(shell history.Shell) string {
 	case history.Bash:
 		return "\n\n# >>> wiseline init >>>\n" +
 			"if [[ $- == *i* ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
-			"   && command -v wis >/dev/null 2>&1; then\n" +
+			"   && [[ -z \"${ISTERM:-}\" ]] && command -v wis >/dev/null 2>&1; then\n" +
 			"    exec wis start --shell bash\n" +
 			"fi\n# <<< wiseline init <<<\n"
 	case history.Zsh:
 		return "\n\n# >>> wiseline init >>>\n" +
 			"if [[ -o interactive ]] && [[ -z \"${WISTERM:-}\" ]] && [[ -z \"${WISELINE:-}\" ]] \\\n" +
-			"   && (( $+commands[wis] )); then\n" +
+			"   && [[ -z \"${ISTERM:-}\" ]] && (( $+commands[wis] )); then\n" +
 			"    exec wis start --shell zsh\n" +
 			"fi\n# <<< wiseline init <<<\n"
 	case history.Fish:
 		return "\n\n# >>> wiseline init >>>\n" +
-			"if status is-interactive; and test -z \"$WISTERM\"; and type -q wis\n" +
+			"if status is-interactive; and test -z \"$WISTERM\"; and test -z \"$ISTERM\"; and type -q wis\n" +
 			"    exec wis start --shell fish\n" +
 			"end\n# <<< wiseline init <<<\n"
 	case history.Pwsh:
@@ -292,7 +288,7 @@ func initSnippet(shell history.Shell) string {
 		// through to `return` — you land in a plain shell instead of a
 		// closed window.
 		return "\n\n# >>> wiseline init >>>\n" +
-			"if (-not $env:WISELINE -and -not $env:WISTERM -and `\n" +
+			"if (-not $env:WISELINE -and -not $env:WISTERM -and -not $env:ISTERM -and `\n" +
 			"    $Host.Name -eq 'ConsoleHost' -and [Environment]::UserInteractive -and `\n" +
 			"    (Get-Command wis -ErrorAction SilentlyContinue)) {\n" +
 			"    & wis start --shell pwsh\n" +
