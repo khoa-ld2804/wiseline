@@ -22,7 +22,7 @@ the remaining step.
 | 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working — 1.8 ms / 2.6 MB cold `complete` |
 | Tokenizer (upstream 4-state machine, 63-case parity suite) | parity-tested |
 | Resolver (3-transition loop, persistent options, load_spec) | working |
-| Suggestion engine (static) | parity with the Go binary on all probes |
+| Suggestion engine (static) | parity with the Go binary on all probes; placeholder names (`--flag=ARG`) and node script extensions match Microsoft inshellisense |
 | **Generators & templates** (script shell/argv, filepaths/folders/history/help, glob, file_exists_then, project files, post-processors, token memo) | **working** — byte-identical lists vs Go alpha.6 on aws profiles / git branches / npm / cargo / filepaths probes |
 | `complete '<line>' [--cwd DIR] [--shell SHELL] [--text]`, `specs list`, `--version` CLI | working |
 | posix platform layer (forkpty/raw/SIGWINCH) | e2e-tested on Linux |
@@ -31,6 +31,29 @@ the remaining step.
 
 Prebuilt binaries (linux/windows/darwin, hermetic container builds):
 [releases](https://github.com/khoa-ld2804/wiseline-zig/releases).
+
+## Install
+
+**Linux / macOS — one command.** Downloads the release asset for your
+OS/CPU, verifies its SHA-256 checksum, installs `wis` to `~/.local/bin`, and
+adds that directory to PATH in existing bash/zsh/fish rc files:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.sh | sh
+```
+
+Flags: `--version X`, `--bin-dir DIR`. Env: `WIS_VERSION`, `WIS_BIN_DIR`.
+Then run `wis start --shell bash` (or `zsh` / `fish`) to wrap a session.
+
+**Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`
+and adds it to your user PATH:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline-zig/main/scripts/install.ps1 | iex"
+```
+
+Flags: `-Version X`, `-BinDir DIR`. Prebuilt assets cover `linux-amd64`,
+`macos-amd64`, `macos-arm64`, and `windows-amd64`.
 
 ## Build & run
 
@@ -65,7 +88,9 @@ vibes.
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
 (400+ contributors, MIT) via the statically-extracted corpus of
-[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT).
+[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT), with
+curated generator patches aligned to Microsoft's bundled specs (e.g. node's
+`mjs`/`js`/`cjs` script extensions).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). Not affiliated with Microsoft, Amazon, or Fig. "IntelliSense" is a
 trademark of Microsoft Corporation.
