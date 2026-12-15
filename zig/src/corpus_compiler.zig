@@ -14,8 +14,8 @@
 //! WISC and decodes one tiny blob per lookup.
 //!
 //! Usage: zig build corpus-compiler && ./zig-out/bin/corpus-compiler \
-//!          <bundle.json | wisc.bin> [corpus/native/<tool>.json ...]
-//!   writes src/spec/corpus/wisc.bin (scripts/update-corpus.sh runs both)
+//!          <out.bin> <bundle.json | wisc.bin> [corpus/native/<tool>.json ...]
+//!   scripts/update-corpus.sh runs both, writing internal/spec/corpus/wisc.bin
 
 const std = @import("std");
 const model = @import("spec/model.zig");
@@ -33,12 +33,13 @@ pub fn main(init: std.process.Init.Minimal) !void {
     const arena = arena_state.allocator();
 
     const argv = try init.args.toSlice(arena);
-    if (argv.len < 2) {
-        std.debug.print("usage: corpus-compiler <bundle.json | wisc.bin> [native/<tool>.json ...]\n", .{});
+    if (argv.len < 3) {
+        std.debug.print("usage: corpus-compiler <out.bin> <bundle.json | wisc.bin> [native/<tool>.json ...]\n", .{});
         return error.Usage;
     }
+    const out_path = argv[1];
     const io = std.Options.debug_io;
-    const data = try std.Io.Dir.cwd().readFileAlloc(io, argv[1], arena, .unlimited);
+    const data = try std.Io.Dir.cwd().readFileAlloc(io, argv[2], arena, .unlimited);
     var specs = try loadBase(arena, data);
     // Byte-wise sorted keys: the order the WISC index has always used.
     const keys = try arena.dupe([]const u8, specs.keys());
@@ -49,7 +50,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     // drops (the corpus never carried them). Re-attach the known ones as
     // ordinary script generators so BOTH runtimes get them from the corpus.
     try patchCuratedGenerators(arena, &specs);
-    for (argv[2..]) |path| {
+    for (argv[3..]) |path| {
         const native = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
         try mergeNative(arena, &specs, native);
     }
@@ -63,10 +64,11 @@ pub fn main(init: std.process.Init.Minimal) !void {
     defer blobs.deinit(gpa);
     for (keys) |name| {
         const spec = specs.getPtr(name).?;
+        // Records and their compressed blobs live in the arena: freed at
+        // exit together (gpa copies leaked thousands of reports per build).
         var buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(gpa);
-        try wisc.encodeSub(gpa, &buf, spec.*);
-        try blobs.append(gpa, try buf.toOwnedSlice(gpa));
+        try wisc.encodeSub(arena, &buf, spec.*);
+        try blobs.append(gpa, try buf.toOwnedSlice(arena));
         try names.append(gpa, name);
         total_raw += blobs.items[blobs.items.len - 1].len;
     }
@@ -75,7 +77,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var compressed = std.ArrayListUnmanaged([]const u8).empty;
     defer compressed.deinit(gpa);
     for (blobs.items) |raw| {
-        const z = try wisc.flateCompress(gpa, raw);
+        const z = try wisc.flateCompress(arena, raw);
         try compressed.append(gpa, z);
     }
 
@@ -150,7 +152,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
 
     var cwd_dir = std.Io.Dir.cwd();
     try cwd_dir.writeFile(io, .{
-        .sub_path = "src/spec/corpus/wisc.bin",
+        .sub_path = out_path,
         .data = out.items,
     });
 

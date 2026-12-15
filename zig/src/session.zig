@@ -40,12 +40,13 @@ const ansi = @import("term/ansi.zig");
 const render = @import("render.zig");
 const history = @import("history.zig");
 
-// Embedded integration scripts, unpacked to the cache dir at startup
-// (Go: go:embed scripts/...).
-const script_bash = @embedFile("scripts/shellIntegration.bash");
-const script_zsh = @embedFile("scripts/shellIntegration.zsh");
-const script_fish = @embedFile("scripts/shellIntegration.fish");
-const script_ps1 = @embedFile("scripts/shellIntegration.ps1");
+// Embedded integration scripts, unpacked to the cache dir at startup: the
+// same files Go embeds (internal/session/scripts/), via build.zig's assets.
+const assets = @import("assets");
+const script_bash = assets.bash;
+const script_zsh = assets.zsh;
+const script_fish = assets.fish;
+const script_ps1 = assets.ps1;
 
 /// UI state machine for the popup.
 const PopupMode = enum(u8) { hidden, dismissed, visible };

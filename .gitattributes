@@ -1,4 +1,7 @@
-# Shell integration scripts are embedded into the binary (go:embed):
-# keep them LF on every checkout, or a Windows build ships CRLF scripts
-# that bash cannot parse.
+# Shell integration scripts are embedded into both binaries (go:embed, and
+# zig/build.zig's assets module): keep them LF on every checkout, or a
+# Windows build ships CRLF scripts that bash cannot parse.
 internal/session/scripts/* text eol=lf
+
+# The embedded corpus is an exact binary blob.
+*.bin binary

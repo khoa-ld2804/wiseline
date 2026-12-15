@@ -1,5 +1,6 @@
 #!/bin/sh
-# update-corpus.sh — rebuild the WISC corpus (src/spec/corpus/wisc.bin).
+# update-corpus.sh — rebuild the WISC corpus (internal/spec/corpus/wisc.bin),
+# the one file both the Go and the Zig build embed.
 #
 #   FROM=shipped (default): base = the current wisc.bin, decoded losslessly.
 #   FROM=withfig: base = withfig/autocomplete source, extracted fresh:
@@ -10,10 +11,9 @@
 #     postProcess is a JS closure (git branch lists, brew services, cf apps,
 #     rustup toolchains: 17 specs), which the shipped corpus has. Diff the
 #     result before committing it.
-#   Then either way: compile with the Zig corpus-compiler, merging every
-#   crawled Cobra CLI in corpus/native/*.json (re-crawl: node
-#   tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm ...),
-#   and sync the same wisc.bin into ../wiseline/internal/spec/corpus/.
+#   Then either way: compile with the Zig corpus-compiler (zig/), merging
+#   every crawled Cobra CLI in corpus/native/*.json (re-crawl: node
+#   tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm ...).
 #
 # Requirements: Zig 0.17.1 (`ZIG` or `zig` on PATH); FROM=withfig also needs
 # git and node >= 20 + npm. Runtime binaries need neither.
@@ -34,7 +34,7 @@ WITHFIG_REPO="${WITHFIG_REPO:-https://github.com/withfig/autocomplete.git}"
 WITHFIG_REF="${WITHFIG_REF:-aef52acff84c45edde61ae610cc2c964802b9a38}" # v2.692.3 (2025-05-05)
 ZIG="${ZIG:-zig}"
 EXTRACTOR="$ROOT/tools/spec-extractor"
-WISC="$ROOT/src/spec/corpus/wisc.bin"
+WISC="$ROOT/internal/spec/corpus/wisc.bin"
 
 say() { printf 'update-corpus: %s\n' "$*" >&2; }
 die() { printf 'update-corpus: error: %s\n' "$*" >&2; exit 1; }
@@ -84,12 +84,6 @@ withfig)
 esac
 
 say "compiling WISC corpus from $FROM base + corpus/native/*.json"
-(cd "$ROOT" && "$ZIG" build corpus-compiler && ./zig-out/bin/corpus-compiler "$BASE" corpus/native/*.json) >&2
+(cd "$ROOT/zig" && "$ZIG" build corpus-compiler && ./zig-out/bin/corpus-compiler "$WISC" "$BASE" "$ROOT"/corpus/native/*.json) >&2
 say "wrote $WISC"
-
-GO_WISC="$ROOT/../wiseline/internal/spec/corpus/wisc.bin"
-if [ -f "$GO_WISC" ]; then
-    cp "$WISC" "$GO_WISC"
-    say "synced $GO_WISC"
-fi
 say "done"

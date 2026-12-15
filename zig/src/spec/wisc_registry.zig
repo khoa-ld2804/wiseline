@@ -10,7 +10,8 @@ const std = @import("std");
 const model = @import("model.zig");
 const wisc = @import("wisc.zig");
 
-pub const corpus_bytes = @embedFile("corpus/wisc.bin");
+// The shared corpus (internal/spec/corpus/wisc.bin), via build.zig's assets module.
+pub const corpus_bytes = @import("assets").wisc;
 
 pub const RootMeta = struct {
     names: []const []const u8,

@@ -15,3 +15,11 @@ cmd/wis/wis
 *.dump
 wis-dump*
 dist/
+
+# zig
+zig/.zig-cache/
+zig/zig-out/
+*.exe
+
+# build-time corpus tooling
+tools/spec-extractor/node_modules/
