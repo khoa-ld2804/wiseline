@@ -29,7 +29,6 @@ extern "c" fn forkpty(amaster: *c_int, name: ?[*]u8, termp: ?*const posix.termio
 extern "c" fn execve(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8, envp: [*:null]const ?[*:0]const u8) c_int;
 extern "c" fn waitpid(pid: posix.pid_t, status: ?*c_int, options: c_int) posix.pid_t;
 extern "c" fn ioctl(fd: c_int, request: c_ulong, ...) c_int;
-extern "c" fn fcntl(fd: c_int, cmd: c_int, ...) c_int;
 
 /// Namespaced so the bare `close` lookup inside Child never finds this.
 const libc_close = struct {
@@ -201,14 +200,9 @@ pub const Child = struct {
             _ = waitpid(pid, null, 0);
         }
 
-        // O_NONBLOCK on the master: read() reports WouldBlock instead of
-        // stalling the session loop (the Go reference polls from a goroutine;
-        // here the caller polls the fd).
-        const o_nonblock: c_ulong = @as(c_ulong, 1) << @bitOffsetOf(posix.O, "NONBLOCK");
-        const cur = fcntl(master, @as(c_int, posix.F.GETFL), @as(c_int, 0));
-        if (cur < 0) return error.SetNonBlockingFailed;
-        if (fcntl(master, posix.F.SETFL, cur | @as(c_int, @intCast(o_nonblock))) < 0) return error.SetNonBlockingFailed;
-
+        // Master stays blocking: the POSIX session loop runs reads on it as
+        // Zig 0.17 std.Io async tasks that must sleep in the kernel, not
+        // poll for readiness.
         return .{ .allocator = allocator, .pid = pid, .master = master, .argv_z = argv_z, .envp_z = envp_z };
     }
 
