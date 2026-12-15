@@ -1,0 +1,2870 @@
+{
+ "tool": "helm",
+ "source": "cobra __complete",
+ "crawled": "2026-12-15",
+ "defs": [
+  {
+   "names": [
+    "--burst-limit"
+   ],
+   "description": "client-side default throttling limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--color"
+   ],
+   "description": "use colored output (never, auto, always)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--colour"
+   ],
+   "description": "use colored output (never, auto, always)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--content-cache"
+   ],
+   "description": "path to the directory containing cached content (e.g. charts)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--debug"
+   ],
+   "description": "enable verbose output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-h",
+    "--help"
+   ],
+   "description": "help for helm",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--kube-apiserver"
+   ],
+   "description": "the address and the port for the Kubernetes API server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-as-group"
+   ],
+   "description": "group to impersonate for the operation, this flag can be repeated to specify multiple groups.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-as-user"
+   ],
+   "description": "username to impersonate for the operation",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-ca-file"
+   ],
+   "description": "the certificate authority file for the Kubernetes API server connection",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-context"
+   ],
+   "description": "name of the kubeconfig context to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-insecure-skip-tls-verify"
+   ],
+   "description": "if true, the Kubernetes API server's certificate will not be checked for validity. This will make your HTTPS connections insecure",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--kube-tls-server-name"
+   ],
+   "description": "server name to use for Kubernetes API server certificate validation. If it is not provided, the hostname used to contact the server is used",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kube-token"
+   ],
+   "description": "bearer token used for authentication",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kubeconfig"
+   ],
+   "description": "path to the kubeconfig file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-n",
+    "--namespace"
+   ],
+   "description": "namespace scope for this request",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--qps"
+   ],
+   "description": "queries per second used when communicating with the Kubernetes API, not including bursting",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--registry-config"
+   ],
+   "description": "path to the registry config file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--repository-cache"
+   ],
+   "description": "path to the directory containing cached repository indexes",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--repository-config"
+   ],
+   "description": "path to the file containing repository names and URLs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--starter"
+   ],
+   "description": "the name or absolute path to Helm starter scaffold",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--max"
+   ],
+   "description": "maximum number of revision to include in history",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-o",
+    "--output"
+   ],
+   "description": "prints the output in the specified format. Allowed values: table, json, yaml",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ca-file"
+   ],
+   "description": "verify certificates of HTTPS-enabled servers using this CA bundle",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cert-file"
+   ],
+   "description": "identify HTTPS client using this SSL certificate file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--create-namespace"
+   ],
+   "description": "create the release namespace if not present",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dependency-update"
+   ],
+   "description": "update dependencies if they are missing before installing the chart",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--description"
+   ],
+   "description": "add a custom description",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--devel"
+   ],
+   "description": "use development versions, too. Equivalent to version '>0.0.0-0'. If --version is set, this is ignored",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--disable-openapi-validation"
+   ],
+   "description": "if set, the installation process will not validate rendered templates against the Kubernetes OpenAPI Schema",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dry-run"
+   ],
+   "description": "simulates the operation without persisting changes. Must be one of: \"none\" (default), \"client\", or \"server\". '--dry-run=none' executes the operation normally and persists changes (no simulation). '--dry-run=client' simulates the operation client-side only and avoids cluster connections. '--dry-run=server' simulates the operation on the server, requiring cluster connectivity.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--enable-dns"
+   ],
+   "description": "enable DNS lookups when rendering templates",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--force-conflicts"
+   ],
+   "description": "if set server-side apply will force changes against conflicts",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--force-replace"
+   ],
+   "description": "force resource updates by replacement",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-g",
+    "--generate-name"
+   ],
+   "description": "generate the name (and omit the NAME parameter)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--hide-notes"
+   ],
+   "description": "if set, do not show notes in install output. Does not affect presence in chart metadata",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--hide-secret"
+   ],
+   "description": "hide Kubernetes Secrets when also using the --dry-run flag",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--insecure-skip-tls-verify"
+   ],
+   "description": "skip tls certificate checks for the chart download",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--key-file"
+   ],
+   "description": "identify HTTPS client using this SSL key file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--keyring"
+   ],
+   "description": "location of public keys used for verification",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--labels"
+   ],
+   "description": "Labels that would be added to release metadata. Should be divided by comma.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--name-template"
+   ],
+   "description": "specify template used to name the release",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-hooks"
+   ],
+   "description": "prevent hooks from running during install",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--pass-credentials"
+   ],
+   "description": "pass credentials to all domains",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--password"
+   ],
+   "description": "chart repository password where to locate the requested chart",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--plain-http"
+   ],
+   "description": "use insecure HTTP connections for the chart download",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--post-renderer"
+   ],
+   "description": "the name of a postrenderer type plugin to be used for post rendering. If it exists, the plugin will be used",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--post-renderer-args"
+   ],
+   "description": "an argument to the post-renderer (can specify multiple)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--render-subchart-notes"
+   ],
+   "description": "if set, render subchart notes along with the parent",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--replace"
+   ],
+   "description": "reuse the given name, only if that name is a deleted release which remains in the history. This is unsafe in production",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--repo"
+   ],
+   "description": "chart repository url where to locate the requested chart",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-on-failure"
+   ],
+   "description": "if set, Helm will rollback (uninstall) the installation upon failure. The --wait flag will be default to \"watcher\" if --rollback-on-failure is set",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--server-side"
+   ],
+   "description": "object updates run in the server instead of the client",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--set"
+   ],
+   "description": "set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set-file"
+   ],
+   "description": "set values from respective files specified via the command line (can specify multiple or separate values with commas: key1=path1,key2=path2)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set-json"
+   ],
+   "description": "set JSON values on the command line (can specify multiple or separate values with commas: key1=jsonval1,key2=jsonval2 or using json format: {\"key1\": jsonval1, \"key2\": \"jsonval2\"})",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set-literal"
+   ],
+   "description": "set a literal STRING value on the command line",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set-string"
+   ],
+   "description": "set STRING values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--skip-crds"
+   ],
+   "description": "if set, no CRDs will be installed. By default, CRDs are installed if not already present",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--skip-schema-validation"
+   ],
+   "description": "if set, disables JSON schema validation",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--take-ownership"
+   ],
+   "description": "if set, install will ignore the check for helm annotations and take ownership of the existing resources",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--timeout"
+   ],
+   "description": "time to wait for any individual Kubernetes operation (like Jobs for hooks)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--username"
+   ],
+   "description": "chart repository username where to locate the requested chart",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-f",
+    "--values"
+   ],
+   "description": "specify values in a YAML file or a URL (can specify multiple)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--verify"
+   ],
+   "description": "verify the package before using it",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--version"
+   ],
+   "description": "specify a version constraint for the chart version to use. This constraint can be a specific tag (e.g. 1.1.1) or it may reference a valid range (e.g. ^2.0.0). If this is not specified, the latest version is used",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--wait"
+   ],
+   "description": "wait until resources are ready (up to --timeout). Use '--wait' alone for 'watcher' strategy, or specify one of: 'watcher', 'hookOnly', 'legacy'. Default when flag is omitted: 'hookOnly'.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--wait-for-jobs"
+   ],
+   "description": "if set and --wait enabled, will wait until all Jobs have been completed before marking the release as successful. It will wait for as long as --timeout",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--kube-version"
+   ],
+   "description": "Kubernetes version used for capabilities and deprecation checks",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--quiet"
+   ],
+   "description": "print only warnings and errors",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--strict"
+   ],
+   "description": "fail on lint warnings",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--with-subcharts"
+   ],
+   "description": "lint dependent charts",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-A",
+    "--all-namespaces"
+   ],
+   "description": "list releases across all namespaces",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-d",
+    "--date"
+   ],
+   "description": "sort by release date",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--deployed"
+   ],
+   "description": "show deployed releases",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--failed"
+   ],
+   "description": "show failed releases",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-f",
+    "--filter"
+   ],
+   "description": "a regular expression (Perl compatible). Any releases that match the expression will be included in the results",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-m",
+    "--max"
+   ],
+   "description": "maximum number of releases to fetch",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-headers"
+   ],
+   "description": "don't print headers when using the default output format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--offset"
+   ],
+   "description": "next release index in the list, used to offset from start value",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--pending"
+   ],
+   "description": "show pending releases",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-r",
+    "--reverse"
+   ],
+   "description": "reverse the sort order",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-l",
+    "--selector"
+   ],
+   "description": "Selector (label query) to filter on, supports '=', '==', and '!='.(e.g. -l key1=value1,key2=value2). Works only for secret(default) and configmap storage backends.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-q",
+    "--short"
+   ],
+   "description": "output short (quiet) listing format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--superseded"
+   ],
+   "description": "show superseded releases",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--time-format"
+   ],
+   "description": "format time using golang time formatter. Example: --time-format \"2006-01-02 15:04:05Z0700\"",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--uninstalled"
+   ],
+   "description": "show uninstalled releases (if 'helm uninstall --keep-history' was used)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--uninstalling"
+   ],
+   "description": "show releases that are currently being uninstalled",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--app-version"
+   ],
+   "description": "set the appVersion on the chart to this version",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-u",
+    "--dependency-update"
+   ],
+   "description": "update dependencies from \"Chart.yaml\" to dir \"charts/\" before packaging",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-d",
+    "--destination"
+   ],
+   "description": "location to write the chart.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--key"
+   ],
+   "description": "name of the key to use when signing. Used if --sign is true",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--passphrase-file"
+   ],
+   "description": "location of a file which contains the passphrase for the signing key. Use \"-\" in order to read from stdin.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--sign"
+   ],
+   "description": "use a PGP private key to sign this package",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--prov"
+   ],
+   "description": "fetch the provenance file, but don't perform verification",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--untar"
+   ],
+   "description": "if set to true, will untar the chart after downloading it",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--untardir"
+   ],
+   "description": "if untar is specified, this flag specifies the name of the directory into which the chart is expanded",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cleanup-on-fail"
+   ],
+   "description": "allow deletion of new resources created in this rollback when rollback fails",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--history-max"
+   ],
+   "description": "limit the maximum number of revisions saved per release. Use 0 for no limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--revision"
+   ],
+   "description": "if set, display the status of the named release with revision",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--api-versions"
+   ],
+   "description": "Kubernetes api versions used for Capabilities.APIVersions (multiple can be specified)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--include-crds"
+   ],
+   "description": "include CRDs in the templated output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--is-upgrade"
+   ],
+   "description": "set .Release.IsUpgrade instead of .Release.IsInstall",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--output-dir"
+   ],
+   "description": "writes the executed templates to files in output-dir instead of stdout",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--release-name"
+   ],
+   "description": "use release name in the output-dir path.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-s",
+    "--show-only"
+   ],
+   "description": "only show manifests rendered from the given templates",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--skip-tests"
+   ],
+   "description": "skip tests from templated output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--filter"
+   ],
+   "description": "specify tests by attribute (currently \"name\") using attribute=value syntax or '!attribute=value' to exclude a test (can specify multiple or separate values with commas: name=test1,name=test2)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--logs"
+   ],
+   "description": "dump the logs from test pods (this runs after all tests are complete, but before any cleanup)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--cascade"
+   ],
+   "description": "Must be \"background\", \"orphan\", or \"foreground\". Selects the deletion cascading strategy for the dependents. Defaults to background. Use \"foreground\" with --wait to ensure resources with finalizers are fully deleted before returning.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ignore-not-found"
+   ],
+   "description": "Treat \"release not found\" as a successful uninstall",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-history"
+   ],
+   "description": "remove all associated resources and mark the release as deleted, but retain the release history",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-i",
+    "--install"
+   ],
+   "description": "if a release by this name doesn't already exist, run an install",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--reset-then-reuse-values"
+   ],
+   "description": "when upgrading, reset the values to the ones built into the chart, apply the last release's values and merge in any overrides from the command line via --set and -f. If '--reset-values' or '--reuse-values' is specified, this is ignored",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--reset-values"
+   ],
+   "description": "when upgrading, reset the values to the ones built into the chart",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--reuse-values"
+   ],
+   "description": "when upgrading, reuse the last release's values and merge in any overrides from the command line via --set and -f. If '--reset-values' is specified, this is ignored",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--short"
+   ],
+   "description": "print the version number",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--template"
+   ],
+   "description": "template for version string format",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-descriptions"
+   ],
+   "description": "disable completion descriptions",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--skip-refresh"
+   ],
+   "description": "do not refresh the local repository cache",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--max-col-width"
+   ],
+   "description": "maximum column width for output table",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--all"
+   ],
+   "description": "dump all (computed) values",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--type"
+   ],
+   "description": "Plugin type",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--insecure"
+   ],
+   "description": "allow connections to TLS registry without certs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-p",
+    "--password"
+   ],
+   "description": "registry password or identity token",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--password-stdin"
+   ],
+   "description": "read password or identity token from stdin",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-u",
+    "--username"
+   ],
+   "description": "registry username",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--allow-deprecated-repos"
+   ],
+   "description": "by default, this command will not allow adding official repos that have been permanently deleted. This disables that behavior",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--force-update"
+   ],
+   "description": "replace (overwrite) the repo if it already exists",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--json"
+   ],
+   "description": "output in JSON format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--merge"
+   ],
+   "description": "merge the generated index into the given index",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--url"
+   ],
+   "description": "url of chart repository",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--endpoint"
+   ],
+   "description": "Hub instance to query for charts",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--fail-on-no-result"
+   ],
+   "description": "search fails if no results are found",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--list-repo-url"
+   ],
+   "description": "print charts repository URL",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-r",
+    "--regexp"
+   ],
+   "description": "use regular expressions for searching repositories you have added",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-l",
+    "--versions"
+   ],
+   "description": "show the long listing, with each version of each chart on its own line, for repositories you have added",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--jsonpath"
+   ],
+   "description": "supply a JSONPath expression to filter the output",
+   "takes_arg": true
+  }
+ ],
+ "commands": {
+  "": {
+   "description": null,
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ]
+  },
+  "completion": {
+   "description": "generate autocompletion scripts for the specified shell",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "create": {
+   "description": "create a new chart with the given name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    20
+   ]
+  },
+  "dependency": {
+   "description": "manage a chart's dependencies",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "env": {
+   "description": "helm client environment information",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "get": {
+   "description": "download extended information of a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "history": {
+   "description": "fetch release history",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    21,
+    22
+   ]
+  },
+  "install": {
+   "description": "install a chart",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    5,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    22,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67
+   ]
+  },
+  "lint": {
+   "description": "examine a chart for possible issues",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    68,
+    69,
+    53,
+    54,
+    55,
+    56,
+    57,
+    59,
+    70,
+    63,
+    71
+   ]
+  },
+  "list": {
+   "description": "list releases",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    72,
+    73,
+    74,
+    75,
+    76,
+    5,
+    77,
+    78,
+    79,
+    22,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87
+   ]
+  },
+  "package": {
+   "description": "package a chart directory into a chart archive",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    88,
+    23,
+    24,
+    89,
+    90,
+    5,
+    37,
+    91,
+    38,
+    39,
+    92,
+    44,
+    45,
+    93,
+    62,
+    65
+   ]
+  },
+  "plugin": {
+   "description": "install, list, or uninstall Helm plugins",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "pull": {
+   "description": "download a chart from a repository and (optionally) unpack it in local directory",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    90,
+    28,
+    5,
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    94,
+    50,
+    95,
+    96,
+    62,
+    64,
+    65
+   ]
+  },
+  "push": {
+   "description": "push a chart to remote",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    5,
+    37,
+    38,
+    44,
+    45,
+    62
+   ]
+  },
+  "registry": {
+   "description": "login to or logout from a registry",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "repo": {
+   "description": "add, list, remove, update, and index chart repositories",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "rollback": {
+   "description": "roll back a release to a previous revision",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    97,
+    30,
+    32,
+    33,
+    5,
+    98,
+    42,
+    52,
+    61,
+    66,
+    67
+   ]
+  },
+  "search": {
+   "description": "search for a keyword in charts",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "show": {
+   "description": "show information of a chart",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "status": {
+   "description": "display the status of the named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    22,
+    99
+   ]
+  },
+  "template": {
+   "description": "locally render templates",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    100,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    5,
+    101,
+    37,
+    102,
+    38,
+    39,
+    68,
+    40,
+    41,
+    42,
+    103,
+    43,
+    44,
+    45,
+    46,
+    47,
+    104,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    105,
+    58,
+    59,
+    106,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67
+   ]
+  },
+  "test": {
+   "description": "run tests for a release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    107,
+    5,
+    108,
+    61
+   ]
+  },
+  "uninstall": {
+   "description": "uninstall a release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    109,
+    27,
+    30,
+    5,
+    110,
+    111,
+    42,
+    61,
+    66
+   ]
+  },
+  "upgrade": {
+   "description": "upgrade a release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    97,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    5,
+    35,
+    36,
+    98,
+    37,
+    112,
+    38,
+    39,
+    40,
+    42,
+    22,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    50,
+    113,
+    114,
+    115,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67
+   ]
+  },
+  "verify": {
+   "description": "verify that a chart at the given path has been signed and is valid",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    39
+   ]
+  },
+  "version": {
+   "description": "print the helm version information",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    116,
+    117
+   ]
+  },
+  "completion bash": {
+   "description": "generate autocompletion script for bash",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    118
+   ]
+  },
+  "completion fish": {
+   "description": "generate autocompletion script for fish",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    118
+   ]
+  },
+  "completion powershell": {
+   "description": "generate autocompletion script for powershell",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    118
+   ]
+  },
+  "completion zsh": {
+   "description": "generate autocompletion script for zsh",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    118
+   ]
+  },
+  "dependency build": {
+   "description": "rebuild the charts/ directory based on the Chart.lock file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    5,
+    37,
+    38,
+    39,
+    44,
+    45,
+    119,
+    62,
+    64
+   ]
+  },
+  "dependency list": {
+   "description": "list the dependencies for the given chart",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    120
+   ]
+  },
+  "dependency update": {
+   "description": "update charts/ based on the contents of Chart.yaml",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    5,
+    37,
+    38,
+    39,
+    44,
+    45,
+    119,
+    62,
+    64
+   ]
+  },
+  "get all": {
+   "description": "download all information for a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    99,
+    117
+   ]
+  },
+  "get hooks": {
+   "description": "download all hooks for a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    99
+   ]
+  },
+  "get manifest": {
+   "description": "download the manifest for a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    99
+   ]
+  },
+  "get metadata": {
+   "description": "This command fetches metadata for a given release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    22,
+    99
+   ]
+  },
+  "get notes": {
+   "description": "download the notes for a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    99
+   ]
+  },
+  "get values": {
+   "description": "download the values file for a named release",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    121,
+    5,
+    22,
+    99
+   ]
+  },
+  "plugin install": {
+   "description": "install a Helm plugin",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    5,
+    37,
+    38,
+    39,
+    44,
+    45,
+    62,
+    64,
+    65
+   ]
+  },
+  "plugin list": {
+   "description": "list installed Helm plugins",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    122
+   ]
+  },
+  "plugin package": {
+   "description": "package a plugin directory into a plugin archive",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    90,
+    5,
+    91,
+    39,
+    92,
+    93
+   ]
+  },
+  "plugin uninstall": {
+   "description": "uninstall one or more Helm plugins",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "plugin update": {
+   "description": "update one or more Helm plugins",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "plugin verify": {
+   "description": "verify that a plugin at the given path has been signed and is valid",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    39
+   ]
+  },
+  "registry login": {
+   "description": "login to a registry",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    5,
+    123,
+    38,
+    124,
+    125,
+    45,
+    126
+   ]
+  },
+  "registry logout": {
+   "description": "logout from a registry",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "repo add": {
+   "description": "add a chart repository",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    127,
+    23,
+    24,
+    128,
+    5,
+    37,
+    38,
+    43,
+    44,
+    125,
+    61,
+    62
+   ]
+  },
+  "repo index": {
+   "description": "generate an index file given a directory containing packaged charts",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    129,
+    130,
+    131
+   ]
+  },
+  "repo list": {
+   "description": "list chart repositories",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    78,
+    22
+   ]
+  },
+  "repo remove": {
+   "description": "remove one or more chart repositories",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5
+   ]
+  },
+  "repo update": {
+   "description": "update information of available charts locally from chart repositories",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    5,
+    61
+   ]
+  },
+  "search hub": {
+   "description": "search for charts in the Artifact Hub or your own hub instance",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    132,
+    133,
+    5,
+    134,
+    120,
+    22
+   ]
+  },
+  "search repo": {
+   "description": "search repositories for a keyword in charts",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    28,
+    133,
+    5,
+    120,
+    22,
+    135,
+    65,
+    136
+   ]
+  },
+  "show all": {
+   "description": "show all information of the chart",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    28,
+    5,
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    50,
+    62,
+    64,
+    65
+   ]
+  },
+  "show chart": {
+   "description": "show the chart's definition",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    28,
+    5,
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    50,
+    62,
+    64,
+    65
+   ]
+  },
+  "show crds": {
+   "description": "show the chart's CRDs",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    28,
+    5,
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    50,
+    62,
+    64,
+    65
+   ]
+  },
+  "show readme": {
+   "description": "show the chart's README",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    28,
+    5,
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    50,
+    62,
+    64,
+    65
+   ]
+  },
+  "show values": {
+   "description": "show the chart's values",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    24,
+    28,
+    5,
+    37,
+    137,
+    38,
+    39,
+    43,
+    44,
+    45,
+    50,
+    62,
+    64,
+    65
+   ]
+  }
+ }
+}

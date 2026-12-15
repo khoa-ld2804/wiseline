@@ -1,0 +1,7417 @@
+{
+ "tool": "docker",
+ "source": "cobra __complete",
+ "crawled": "2026-12-15",
+ "defs": [
+  {
+   "names": [
+    "--config"
+   ],
+   "description": "Location of client config files",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--context"
+   ],
+   "description": "Name of the context to use to connect to the daemon (overrides DOCKER_HOST env var and default context set with \"docker context use\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-D",
+    "--debug"
+   ],
+   "description": "Enable debug mode",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-H",
+    "--host"
+   ],
+   "description": "Daemon socket to connect to",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--log-level"
+   ],
+   "description": "Set the logging level (\"debug\", \"info\", \"warn\", \"error\", \"fatal\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tls"
+   ],
+   "description": "Use TLS; implied by --tlsverify",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--tlscacert"
+   ],
+   "description": "Trust certs signed only by this CA",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tlscert"
+   ],
+   "description": "Path to TLS certificate file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tlskey"
+   ],
+   "description": "Path to TLS key file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tlsverify"
+   ],
+   "description": "Use TLS and verify the remote",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-v",
+    "--version"
+   ],
+   "description": "Print version information and quit",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--send-files"
+   ],
+   "description": "Send files when asked to",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--send-project-structure"
+   ],
+   "description": "Send project structure when asked to",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-s",
+    "--shell-out"
+   ],
+   "description": "Run commands after a confirmation",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-C",
+    "--working-dir"
+   ],
+   "description": "Sets the working directory for the command",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--write-files"
+   ],
+   "description": "Write files when asked to",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--detach-keys"
+   ],
+   "description": "Override the key sequence for detaching a container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-stdin"
+   ],
+   "description": "Do not attach STDIN",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--sig-proxy"
+   ],
+   "description": "Proxy all received signals to the process",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--builder"
+   ],
+   "description": "Override the configured builder instance",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--author"
+   ],
+   "description": "Author (e.g., \"John Hannibal Smith <hannibal@a-team.com>\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--change"
+   ],
+   "description": "Apply Dockerfile instruction to the created image",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-m",
+    "--message"
+   ],
+   "description": "Commit message",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--pause"
+   ],
+   "description": "Pause container during commit",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--all-resources"
+   ],
+   "description": "Include all resources, even those not used by services",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ansi"
+   ],
+   "description": "Control when to print ANSI control characters (\"never\"|\"always\"|\"auto\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--compatibility"
+   ],
+   "description": "Run compose in backward compatibility mode",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dry-run"
+   ],
+   "description": "Execute command in dry run mode",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--env-file"
+   ],
+   "description": "Specify an alternate environment file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-f",
+    "--file"
+   ],
+   "description": "Compose configuration files",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--parallel"
+   ],
+   "description": "Control max parallelism, -1 for unlimited",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--profile"
+   ],
+   "description": "Specify a profile to enable",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--progress"
+   ],
+   "description": "Set type of progress output (auto, tty, plain, json, quiet)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--project-directory"
+   ],
+   "description": "Specify an alternate working directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--project-name"
+   ],
+   "description": "Project name",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--archive"
+   ],
+   "description": "Archive mode (copy all uid/gid information)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-L",
+    "--follow-link"
+   ],
+   "description": "Always follow symbol link in SRC_PATH",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-q",
+    "--quiet"
+   ],
+   "description": "Suppress progress output during copy. Progress output is automatically suppressed if no terminal is attached",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--add-host"
+   ],
+   "description": "Add a custom host-to-IP mapping (host:ip)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--annotation"
+   ],
+   "description": "Add an annotation to the container (passed through to the OCI runtime)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--attach"
+   ],
+   "description": "Attach to STDIN, STDOUT or STDERR",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--blkio-weight"
+   ],
+   "description": "Block IO (relative weight), between 10 and 1000, or 0 to disable (default 0)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--blkio-weight-device"
+   ],
+   "description": "Block IO weight (relative device weight)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cap-add"
+   ],
+   "description": "Add Linux capabilities",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cap-drop"
+   ],
+   "description": "Drop Linux capabilities",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cgroup-parent"
+   ],
+   "description": "Optional parent cgroup for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cgroupns"
+   ],
+   "description": "Cgroup namespace to use (host|private)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cidfile"
+   ],
+   "description": "Write the container ID to the file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-count"
+   ],
+   "description": "CPU count (Windows only)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-percent"
+   ],
+   "description": "CPU percent (Windows only)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-period"
+   ],
+   "description": "Limit CPU CFS (Completely Fair Scheduler) period",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-quota"
+   ],
+   "description": "Limit CPU CFS (Completely Fair Scheduler) quota",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-rt-period"
+   ],
+   "description": "Limit CPU real-time period in microseconds",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpu-rt-runtime"
+   ],
+   "description": "Limit CPU real-time runtime in microseconds",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--cpu-shares"
+   ],
+   "description": "CPU shares (relative weight)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpus"
+   ],
+   "description": "Number of CPUs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpuset-cpus"
+   ],
+   "description": "CPUs in which to allow execution (0-3, 0,1)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cpuset-mems"
+   ],
+   "description": "MEMs in which to allow execution (0-3, 0,1)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device"
+   ],
+   "description": "Add a host device to the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device-cgroup-rule"
+   ],
+   "description": "Add a rule to the cgroup allowed devices list",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device-read-bps"
+   ],
+   "description": "Limit read rate (bytes per second) from a device",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device-read-iops"
+   ],
+   "description": "Limit read rate (IO per second) from a device",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device-write-bps"
+   ],
+   "description": "Limit write rate (bytes per second) to a device",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--device-write-iops"
+   ],
+   "description": "Limit write rate (IO per second) to a device",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--disable-content-trust"
+   ],
+   "description": "Skip image verification",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dns"
+   ],
+   "description": "Set custom DNS servers",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-option"
+   ],
+   "description": "Set DNS options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-search"
+   ],
+   "description": "Set custom DNS search domains",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--domainname"
+   ],
+   "description": "Container NIS domain name",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--entrypoint"
+   ],
+   "description": "Overwrite the default ENTRYPOINT of the image",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-e",
+    "--env"
+   ],
+   "description": "Set environment variables",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--expose"
+   ],
+   "description": "Expose a port or a range of ports",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--gpus"
+   ],
+   "description": "GPU devices to add to the container ('all' to pass all GPUs)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--group-add"
+   ],
+   "description": "Add additional groups to join",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-cmd"
+   ],
+   "description": "Command to run to check health",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-interval"
+   ],
+   "description": "Time between running the check (ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-retries"
+   ],
+   "description": "Consecutive failures needed to report unhealthy",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-start-interval"
+   ],
+   "description": "Time between running the check during the start period (ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-start-period"
+   ],
+   "description": "Start period for the container to initialize before starting health-retries countdown (ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--health-timeout"
+   ],
+   "description": "Maximum time to allow one check to run (ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--help"
+   ],
+   "description": "Print usage",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-h",
+    "--hostname"
+   ],
+   "description": "Container host name",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--init"
+   ],
+   "description": "Run an init inside the container that forwards signals and reaps processes",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-i",
+    "--interactive"
+   ],
+   "description": "Keep STDIN open even if not attached",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--io-maxbandwidth"
+   ],
+   "description": "Maximum IO bandwidth limit for the system drive (Windows only)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--io-maxiops"
+   ],
+   "description": "Maximum IOps limit for the system drive (Windows only)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ip"
+   ],
+   "description": "IPv4 address (e.g., 172.30.100.104)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ip6"
+   ],
+   "description": "IPv6 address (e.g., 2001:db8::33)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ipc"
+   ],
+   "description": "IPC mode to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--isolation"
+   ],
+   "description": "Container isolation technology",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kernel-memory"
+   ],
+   "description": "Kernel memory limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--label"
+   ],
+   "description": "Set meta data on a container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--label-file"
+   ],
+   "description": "Read in a line delimited file of labels",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--link"
+   ],
+   "description": "Add link to another container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--link-local-ip"
+   ],
+   "description": "Container IPv4/IPv6 link-local addresses",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--log-driver"
+   ],
+   "description": "Logging driver for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--log-opt"
+   ],
+   "description": "Log driver options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mac-address"
+   ],
+   "description": "Container MAC address (e.g., 92:d0:c6:0a:29:33)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-m",
+    "--memory"
+   ],
+   "description": "Memory limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--memory-reservation"
+   ],
+   "description": "Memory soft limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--memory-swap"
+   ],
+   "description": "Swap limit equal to memory plus swap: '-1' to enable unlimited swap",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--memory-swappiness"
+   ],
+   "description": "Tune container memory swappiness (0 to 100)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mount"
+   ],
+   "description": "Attach a filesystem mount to the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--name"
+   ],
+   "description": "Assign a name to the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--network"
+   ],
+   "description": "Connect a container to a network",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--network-alias"
+   ],
+   "description": "Add network-scoped alias for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-healthcheck"
+   ],
+   "description": "Disable any container-specified HEALTHCHECK",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--oom-kill-disable"
+   ],
+   "description": "Disable OOM Killer",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--oom-score-adj"
+   ],
+   "description": "Tune host's OOM preferences (-1000 to 1000)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--pid"
+   ],
+   "description": "PID namespace to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--pids-limit"
+   ],
+   "description": "Tune container pids limit (set -1 for unlimited)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--platform"
+   ],
+   "description": "Set platform if server is multi-platform capable",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--privileged"
+   ],
+   "description": "Give extended privileges to this container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-p",
+    "--publish"
+   ],
+   "description": "Publish a container's port(s) to the host",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-P",
+    "--publish-all"
+   ],
+   "description": "Publish all exposed ports to random ports",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--pull"
+   ],
+   "description": "Pull image before creating (\"always\", \"|missing\", \"never\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--read-only"
+   ],
+   "description": "Mount the container's root filesystem as read only",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--restart"
+   ],
+   "description": "Restart policy to apply when a container exits",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rm"
+   ],
+   "description": "Automatically remove the container and its associated anonymous volumes when it exits",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--runtime"
+   ],
+   "description": "Runtime to use for this container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--security-opt"
+   ],
+   "description": "Security Options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--shm-size"
+   ],
+   "description": "Size of /dev/shm",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--stop-signal"
+   ],
+   "description": "Signal to stop the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--stop-timeout"
+   ],
+   "description": "Timeout (in seconds) to stop a container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--storage-opt"
+   ],
+   "description": "Storage driver options for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--sysctl"
+   ],
+   "description": "Sysctl options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tmpfs"
+   ],
+   "description": "Mount a tmpfs directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-t",
+    "--tty"
+   ],
+   "description": "Allocate a pseudo-TTY",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ulimit"
+   ],
+   "description": "Ulimit options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--use-api-socket"
+   ],
+   "description": "Bind mount Docker API socket and required auth",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-u",
+    "--user"
+   ],
+   "description": "Username or UID (format: <name|uid>[:<group|gid>])",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--userns"
+   ],
+   "description": "User namespace to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--uts"
+   ],
+   "description": "UTS namespace to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-v",
+    "--volume"
+   ],
+   "description": "Bind mount a volume",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--volume-driver"
+   ],
+   "description": "Optional volume driver for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--volumes-from"
+   ],
+   "description": "Mount volumes from the specified container(s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-w",
+    "--workdir"
+   ],
+   "description": "Working directory inside the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--command"
+   ],
+   "description": "Evaluate the specified commands instead, passing additional positional arguments through $argv.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--host"
+   ],
+   "description": "Daemon docker socket to connect to. E.g.: 'ssh://root@example.org', 'unix:///some/path/docker.sock'",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--preserve-user"
+   ],
+   "description": "Running containers only: Use same user as the running container. Default is root.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--shell"
+   ],
+   "description": "Select a shell. Supported: \"bash\", \"fish\", \"zsh\", \"auto\".",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--version"
+   ],
+   "description": "Display version of the docker-debug plugin",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-f",
+    "--filter"
+   ],
+   "description": "Filter output based on conditions provided",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--format"
+   ],
+   "description": "Format output using a custom template:",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--since"
+   ],
+   "description": "Show all events created since timestamp",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--until"
+   ],
+   "description": "Stream events until this timestamp",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-d",
+    "--detach"
+   ],
+   "description": "Detached mode: run command in the background",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-o",
+    "--output"
+   ],
+   "description": "Write to a file, instead of STDOUT",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--socket"
+   ],
+   "description": "The Desktop extension manager socket",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-H",
+    "--human"
+   ],
+   "description": "Print sizes and dates in human readable format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-trunc"
+   ],
+   "description": "Don't truncate output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-a",
+    "--all"
+   ],
+   "description": "Show all images (default hides intermediate images)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--digests"
+   ],
+   "description": "Show digests",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--tree"
+   ],
+   "description": "List multi-platform images as a tree (EXPERIMENTAL)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-f",
+    "--format"
+   ],
+   "description": "Format output using a custom template:",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-s",
+    "--size"
+   ],
+   "description": "Display total file sizes if the type is container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--type"
+   ],
+   "description": "Only inspect objects of the given type",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-s",
+    "--signal"
+   ],
+   "description": "Signal to send to the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-i",
+    "--input"
+   ],
+   "description": "Read from tar archive file, instead of STDIN",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--password"
+   ],
+   "description": "Password or Personal Access Token (PAT)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--password-stdin"
+   ],
+   "description": "Take the Password or Personal Access Token (PAT) from stdin",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-u",
+    "--username"
+   ],
+   "description": "Username",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--details"
+   ],
+   "description": "Show extra details provided to logs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-f",
+    "--follow"
+   ],
+   "description": "Follow log output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-n",
+    "--tail"
+   ],
+   "description": "Number of lines to show from the end of the logs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-t",
+    "--timestamps"
+   ],
+   "description": "Show timestamps",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-n",
+    "--last"
+   ],
+   "description": "Show n last created containers (includes all states)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--latest"
+   ],
+   "description": "Show the latest created container (includes all states)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-a",
+    "--all-tags"
+   ],
+   "description": "Download all tagged images in the repository",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-t",
+    "--timeout"
+   ],
+   "description": "Seconds to wait before killing the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-f",
+    "--force"
+   ],
+   "description": "Force the removal of a running container (uses SIGKILL)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-l",
+    "--link"
+   ],
+   "description": "Remove the specified link",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-v",
+    "--volumes"
+   ],
+   "description": "Remove anonymous volumes associated with the container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-prune"
+   ],
+   "description": "Do not delete untagged parents",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--exclude"
+   ],
+   "description": "exclude paths from being scanned using a glob expression",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--layers"
+   ],
+   "description": "[experimental] selection of layers to catalog, options=[squashed all]",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--quiet"
+   ],
+   "description": "suppress all non-report output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--limit"
+   ],
+   "description": "Max number of search results",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--checkpoint"
+   ],
+   "description": "Restore from this checkpoint",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--checkpoint-dir"
+   ],
+   "description": "Use a custom checkpoint storage directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-stream"
+   ],
+   "description": "Disable streaming stats and only pull the first result",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--allow"
+   ],
+   "description": "Allow build to access specified resources",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--call"
+   ],
+   "description": "Set method for evaluating build (\"check\", \"outline\", \"targets\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--check"
+   ],
+   "description": "Shorthand for \"--call=check\"",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--list"
+   ],
+   "description": "List targets or variables",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--load"
+   ],
+   "description": "Shorthand for \"--set=*.output=type=docker\". Conditional.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--metadata-file"
+   ],
+   "description": "Write build result metadata to a file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-cache"
+   ],
+   "description": "Do not use cache when building the image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--print"
+   ],
+   "description": "Print the options without building",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--provenance"
+   ],
+   "description": "Shorthand for \"--set=*.attest=type=provenance\"",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--push"
+   ],
+   "description": "Shorthand for \"--set=*.output=type=registry\". Conditional.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--sbom"
+   ],
+   "description": "Shorthand for \"--set=*.attest=type=sbom\"",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set"
+   ],
+   "description": "Override target value (e.g., \"targetpattern.key=value\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--attest"
+   ],
+   "description": "Attestation parameters (format: \"type=sbom,generator=image\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--build-arg"
+   ],
+   "description": "Set build-time variables",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--build-context"
+   ],
+   "description": "Additional build contexts (e.g., name=path)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cache-from"
+   ],
+   "description": "External cache sources (e.g., \"user/app:cache\", \"type=local,src=path/to/dir\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cache-to"
+   ],
+   "description": "Cache export destinations (e.g., \"user/app:cache\", \"type=local,dest=path/to/dir\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--iidfile"
+   ],
+   "description": "Write the image ID to a file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--label"
+   ],
+   "description": "Set metadata for an image",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-cache-filter"
+   ],
+   "description": "Do not cache specified stages",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--secret"
+   ],
+   "description": "Secret to expose to the build (format: \"id=mysecret[,src=/local/secret]\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ssh"
+   ],
+   "description": "SSH agent socket or keys to expose to the build (format: \"default|<id>[=<socket>|<key>[,<key>]]\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-t",
+    "--tag"
+   ],
+   "description": "Name and optionally a tag (format: \"name:tag\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--target"
+   ],
+   "description": "Set the target build stage to build",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--append"
+   ],
+   "description": "Append a node to builder instead of changing it",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--bootstrap"
+   ],
+   "description": "Boot builder after creation",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--buildkitd-config"
+   ],
+   "description": "BuildKit daemon config file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--buildkitd-flags"
+   ],
+   "description": "BuildKit daemon flags",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--driver"
+   ],
+   "description": "Driver to use (available: \"cloud\", \"docker-container\", \"kubernetes\", \"remote\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--driver-opt"
+   ],
+   "description": "Options for the driver",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--leave"
+   ],
+   "description": "Remove a node from builder instead of changing it",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--node"
+   ],
+   "description": "Create/modify node with given name",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--use"
+   ],
+   "description": "Set the current builder instance",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--filter"
+   ],
+   "description": "Provide filter values",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--verbose"
+   ],
+   "description": "Shorthand for \"--format=pretty\"",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--max-used-space"
+   ],
+   "description": "Maximum amount of disk space allowed to keep for cache",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--min-free-space"
+   ],
+   "description": "Target amount of free disk space after pruning",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--reserved-space"
+   ],
+   "description": "Amount of disk space always allowed to keep for cache",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--all-inactive"
+   ],
+   "description": "Remove all inactive builders",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-daemon"
+   ],
+   "description": "Keep the BuildKit daemon running",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-state"
+   ],
+   "description": "Keep BuildKit state",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--default"
+   ],
+   "description": "Set builder as default for current context",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--global"
+   ],
+   "description": "Builder persists context changes",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--leave-running"
+   ],
+   "description": "Leave the container running after checkpoint",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-a",
+    "--account"
+   ],
+   "description": "The Docker account to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-g",
+    "--gpu"
+   ],
+   "description": "Request an engine with a gpu",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--idle-timeout"
+   ],
+   "description": "How long before the engine idles",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--timeout"
+   ],
+   "description": "How long to wait for the engine to be ready",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-w",
+    "--watch"
+   ],
+   "description": "Watch for status updates",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--json"
+   ],
+   "description": "Prints the version as JSON",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--short"
+   ],
+   "description": "Prints the short version",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--index"
+   ],
+   "description": "index of the container if service has multiple replicas.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--with-dependencies"
+   ],
+   "description": "Also build dependencies (transitively)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--environment"
+   ],
+   "description": "Print environment used for interpolation.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--hash"
+   ],
+   "description": "Print the service config hash, one per line.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--images"
+   ],
+   "description": "Print the image names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--lock-image-digests"
+   ],
+   "description": "Produces an override file with image digests",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--models"
+   ],
+   "description": "Print the model names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--networks"
+   ],
+   "description": "Print the network names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-consistency"
+   ],
+   "description": "Don't check model consistency - warning: may produce invalid Compose output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-env-resolution"
+   ],
+   "description": "Don't resolve service env files",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-interpolate"
+   ],
+   "description": "Don't interpolate environment variables",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-normalize"
+   ],
+   "description": "Don't normalize compose model",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-path-resolution"
+   ],
+   "description": "Don't resolve file paths",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--profiles"
+   ],
+   "description": "Print the profile names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--resolve-image-digests"
+   ],
+   "description": "Pin image tags to digests",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--services"
+   ],
+   "description": "Print the service names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--variables"
+   ],
+   "description": "Print model variables and default values.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--volumes"
+   ],
+   "description": "Print the volume names, one per line.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--all"
+   ],
+   "description": "Include containers created by the run command",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--build"
+   ],
+   "description": "Build images before starting containers",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--force-recreate"
+   ],
+   "description": "Recreate containers even if their configuration and image haven't changed",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-build"
+   ],
+   "description": "Don't build an image, even if it's policy",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-recreate"
+   ],
+   "description": "If containers already exist, don't recreate them. Incompatible with --force-recreate.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--quiet-pull"
+   ],
+   "description": "Pull without printing progress information",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--remove-orphans"
+   ],
+   "description": "Remove containers for services not defined in the Compose file",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--scale"
+   ],
+   "description": "Scale SERVICE to NUM instances. Overrides the `scale` setting in the Compose file if present.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-y",
+    "--yes"
+   ],
+   "description": "Assume \"yes\" as answer to all prompts and run non-interactively",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--rmi"
+   ],
+   "description": "Remove images used by services. \"local\" remove only images that don't have a custom tag (\"local\"|\"all\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-T",
+    "--no-tty"
+   ],
+   "description": "Disable pseudo-TTY allocation. By default `docker compose exec` allocates a TTY.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-color"
+   ],
+   "description": "Produce monochrome output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-log-prefix"
+   ],
+   "description": "Don't print prefix in logs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--protocol"
+   ],
+   "description": "tcp or udp",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--orphans"
+   ],
+   "description": "Include orphaned services (not declared by project)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--status"
+   ],
+   "description": "Filter services by status. Values: [paused | restarting | removing | running | dead | created | exited]",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--app"
+   ],
+   "description": "Published compose application (includes referenced images)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--oci-version"
+   ],
+   "description": "OCI image/artifact specification version (automatically determined by default)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--with-env"
+   ],
+   "description": "Include environment variables in the published OCI artifact",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-buildable"
+   ],
+   "description": "Ignore images that can be built",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-pull-failures"
+   ],
+   "description": "Pull what it can and ignores images with pull failures",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--include-deps"
+   ],
+   "description": "Also pull services declared as dependencies",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--policy"
+   ],
+   "description": "Apply pull policy (\"missing\"|\"always\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ignore-push-failures"
+   ],
+   "description": "Push what it can and ignores images with push failures",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-deps"
+   ],
+   "description": "Don't restart dependent services",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-s",
+    "--stop"
+   ],
+   "description": "Stop the containers, if required, before removing",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--env-from-file"
+   ],
+   "description": "Set environment variables from file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-T",
+    "--no-TTY"
+   ],
+   "description": "Disable pseudo-TTY allocation (default: auto-detected)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--quiet-build"
+   ],
+   "description": "Suppress progress output from the build process",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-P",
+    "--service-ports"
+   ],
+   "description": "Run command with all service's ports enabled and mapped to the host",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--use-aliases"
+   ],
+   "description": "Use the service's network useAliases in the network(s) the container connects to",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--abort-on-container-exit"
+   ],
+   "description": "Stops all containers if any container was stopped. Incompatible with -d",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--abort-on-container-failure"
+   ],
+   "description": "Stops all containers if any container exited with failure. Incompatible with -d",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--always-recreate-deps"
+   ],
+   "description": "Recreate dependent containers. Incompatible with --no-recreate.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--attach"
+   ],
+   "description": "Restrict attaching to the specified services. Incompatible with --attach-dependencies.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--attach-dependencies"
+   ],
+   "description": "Automatically attach to log output of dependent services",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--exit-code-from"
+   ],
+   "description": "Return the exit code of the selected service container. Implies --abort-on-container-exit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--menu"
+   ],
+   "description": "Enable interactive shortcuts when running attached. Incompatible with --detach. Can also be enable/disable by setting COMPOSE_MENU environment var.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-attach"
+   ],
+   "description": "Do not attach (stream logs) to the specified services",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-start"
+   ],
+   "description": "Don't start the services after creating them",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-V",
+    "--renew-anon-volumes"
+   ],
+   "description": "Recreate anonymous volumes instead of retrieving data from the previous containers",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--timestamps"
+   ],
+   "description": "Show timestamps",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--wait"
+   ],
+   "description": "Wait for services to be running|healthy. Implies detached mode.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--wait-timeout"
+   ],
+   "description": "Maximum duration in seconds to wait for the project to be running|healthy",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--down-project"
+   ],
+   "description": "Drops project when the first container stops",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-up"
+   ],
+   "description": "Do not build & start services before watching",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--prune"
+   ],
+   "description": "Prune dangling images on rebuild",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--template-driver"
+   ],
+   "description": "Template driver",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--pretty"
+   ],
+   "description": "Print the information in a human friendly format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--description"
+   ],
+   "description": "Description of the context",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--docker"
+   ],
+   "description": "set the docker endpoint",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--from"
+   ],
+   "description": "create context from a named context",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-b",
+    "--boot"
+   ],
+   "description": "Show logs from a specified boot. Zero means the current or boot, one the second last boot, and so on.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--color"
+   ],
+   "description": "Enable colored output. Priority levels are highlighted.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-m",
+    "--color-mode"
+   ],
+   "description": "Color mode to use. Can be 'default' or 'priority'",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-D",
+    "--directory"
+   ],
+   "description": "Specifies a custom directory to search for log entries.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--priority"
+   ],
+   "description": "Filter output by log priorities. -1 (default) is all, 0 is info or above, 1 warnings or above, 2 errors.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-S",
+    "--since"
+   ],
+   "description": "Start showing entries on or newer than the specified date and time. Uses the systemd.time(7) format.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-u",
+    "--unit"
+   ],
+   "description": "Filter by one or more categories (e.g. --unit=com.docker.backend.ipc,com.docker.backend.apiproxy)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-U",
+    "--until"
+   ],
+   "description": "Start showing entries on or before than the specified date and time. Uses the systemd.time(7) format.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--force"
+   ],
+   "description": "Force Docker Desktop to stop",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-k",
+    "--check-only"
+   ],
+   "description": "Check for updates without applying them",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--image-repo"
+   ],
+   "description": "Image Repository where the extension will be pushed (required with --quiet)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--title"
+   ],
+   "description": "Title of your extension as it will appear in the Marketplace (required with --quiet)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--auto-resolve-tag"
+   ],
+   "description": "Use the greatest semver tag available in the DockerHub repository (overrides the tag specified, if any)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-e",
+    "--errors-only"
+   ],
+   "description": "Only outputs validation errors (no log or debug messages). Can't be set alongside verbose flag.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-s",
+    "--sdk-compatibility"
+   ],
+   "description": "Validate the extension is compatible with the SDK version (requires having Docker Desktop running)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-i",
+    "--validate-install-uninstall"
+   ],
+   "description": "Validate the installation and uninstallation process",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-v",
+    "--verbose"
+   ],
+   "description": "Show a more verbose output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--arch"
+   ],
+   "description": "Set architecture",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--os"
+   ],
+   "description": "Set operating system",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--os-features"
+   ],
+   "description": "Set operating system feature",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--os-version"
+   ],
+   "description": "Set operating system version",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--variant"
+   ],
+   "description": "Set architecture variant",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-a",
+    "--amend"
+   ],
+   "description": "Amend an existing manifest list",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--insecure"
+   ],
+   "description": "Allow communication with an insecure registry",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-p",
+    "--purge"
+   ],
+   "description": "Remove the local manifest list after push",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--gateway-arg"
+   ],
+   "description": "Additional arguments passed to the gateway",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--openai"
+   ],
+   "description": "List model in an OpenAI format",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-r",
+    "--remote"
+   ],
+   "description": "Show info for remote models",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--do-not-track"
+   ],
+   "description": "Do not track models usage in Docker Model Runner",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--gpu"
+   ],
+   "description": "Specify GPU support (none|auto|cuda)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--port"
+   ],
+   "description": "Docker container port for Docker Model Runner",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-engines"
+   ],
+   "description": "Exclude inference engine logs from the output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--chat-template"
+   ],
+   "description": "absolute path to chat template file (must be Jinja format)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--context-size"
+   ],
+   "description": "context size in tokens",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--gguf"
+   ],
+   "description": "absolute path to gguf file (required)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--license"
+   ],
+   "description": "absolute path to a license file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ignore-runtime-memory-check"
+   ],
+   "description": "Do not block pull if estimated runtime memory for model exceeds system resources.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--include-existing"
+   ],
+   "description": "Include existing requests when starting to follow (only available with --follow)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--model"
+   ],
+   "description": "Specify the model to filter requests",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--color"
+   ],
+   "description": "Use colored output (auto|yes|no)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--debug"
+   ],
+   "description": "Enable debug logging",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--backend"
+   ],
+   "description": "Optional backend to target",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--alias"
+   ],
+   "description": "Add network-scoped alias for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--gw-priority"
+   ],
+   "description": "Highest gw-priority provides the default gateway. Accepts positive and negative values.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--attachable"
+   ],
+   "description": "Enable manual container attachment",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--aux-address"
+   ],
+   "description": "Auxiliary IPv4 or IPv6 addresses used by Network driver",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--config-from"
+   ],
+   "description": "The network from which to copy the configuration",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--config-only"
+   ],
+   "description": "Create a configuration only network",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-d",
+    "--driver"
+   ],
+   "description": "Driver to manage the Network",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--gateway"
+   ],
+   "description": "IPv4 or IPv6 Gateway for the master subnet",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ingress"
+   ],
+   "description": "Create swarm routing-mesh network",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--internal"
+   ],
+   "description": "Restrict external access to the network",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ip-range"
+   ],
+   "description": "Allocate container ip from a sub-range",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ipam-driver"
+   ],
+   "description": "IP Address Management Driver",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ipam-opt"
+   ],
+   "description": "Set IPAM driver specific options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ipv4"
+   ],
+   "description": "Enable or disable IPv4 address assignment",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ipv6"
+   ],
+   "description": "Enable or disable IPv6 address assignment",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-o",
+    "--opt"
+   ],
+   "description": "Set driver specific options",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--scope"
+   ],
+   "description": "Control the network's scope",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--subnet"
+   ],
+   "description": "Subnet in CIDR format that represents a network segment",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-resolve"
+   ],
+   "description": "Do not map IDs to Names",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--availability"
+   ],
+   "description": "Availability of the node (\"active\", \"pause\", \"drain\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--label-add"
+   ],
+   "description": "Add or update a node label (\"key=value\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--label-rm"
+   ],
+   "description": "Remove a node label if exists",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--role"
+   ],
+   "description": "Role of the node (\"worker\", \"manager\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--compress"
+   ],
+   "description": "Compress the context using gzip",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--disable"
+   ],
+   "description": "Do not enable the plugin on install",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--grant-all-permissions"
+   ],
+   "description": "Grant all permissions necessary to run the plugin",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--skip-remote-check"
+   ],
+   "description": "Do not check if specified remote plugin matches existing plugin image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-x",
+    "--exit-on"
+   ],
+   "description": " Comma separated list of conditions to fail the action step if worse or changed, options are: vulnerability, policy, package",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--hide-policies"
+   ],
+   "description": "Hide policy status from the output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-base"
+   ],
+   "description": "Filter out CVEs introduced from base image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-suppressed"
+   ],
+   "description": "Filter CVEs found in Scout exceptions based on the specified exception scope",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-unchanged"
+   ],
+   "description": "Filter out unchanged packages",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--multi-stage"
+   ],
+   "description": "Show packages from multi-stage Docker builds",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-fixed"
+   ],
+   "description": "Filter to fixable CVEs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-package-type"
+   ],
+   "description": "Comma separated list of package types (like apk, deb, rpm, npm, pypi, golang, etc)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-policy"
+   ],
+   "description": "Comma separated list of policies to evaluate",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-severity"
+   ],
+   "description": "Comma separated list of severities (critical, high, medium, low, unspecified) to filter CVEs by",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-stage"
+   ],
+   "description": "Comma separated list of multi-stage Docker build stage names",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-unfixed"
+   ],
+   "description": "Filter to unfixed CVEs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-vex-affected"
+   ],
+   "description": "Filter CVEs by VEX statements with status not affected",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--org"
+   ],
+   "description": "Namespace of the Docker organization",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ref"
+   ],
+   "description": "Reference to use if the provided tarball contains multiple references.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--to-ref"
+   ],
+   "description": "Reference to use if the provided tarball contains multiple references.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--to"
+   ],
+   "description": "Image, directory, or archive to compare to",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--to-env"
+   ],
+   "description": "Name of environment to compare to",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--to-latest"
+   ],
+   "description": "Latest image processed to compare to",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--vex-author"
+   ],
+   "description": "List of VEX statement authors to accept",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--vex-location"
+   ],
+   "description": "File location of directory or file containing VEX statements",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--env"
+   ],
+   "description": "Name of environment",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--epss"
+   ],
+   "description": "Display the EPSS scores and organize the package's CVEs according to their EPSS score",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--epss-percentile"
+   ],
+   "description": "Exclude CVEs with EPSS scores less than the specified percentile (0 to 1)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--epss-score"
+   ],
+   "description": "Exclude CVEs with EPSS scores less than the specified value (0 to 1)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-e",
+    "--exit-code"
+   ],
+   "description": "Return exit code '2' if vulnerabilities are detected",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--locations"
+   ],
+   "description": "Print package locations including file paths and layer diff_id",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-base"
+   ],
+   "description": "Only show CVEs introduced by the base image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-cisa-kev"
+   ],
+   "description": "Filter to CVEs listed in the CISA KEV catalog",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-cve-id"
+   ],
+   "description": "Comma separated list of CVE ids (like CVE-2021-45105) to search for",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-metric"
+   ],
+   "description": "Comma separated list of CVSS metrics (like AV:N or PR:L) to filter CVEs by",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-package"
+   ],
+   "description": "Comma separated regular expressions to filter packages by",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--only-vuln-packages"
+   ],
+   "description": "When used with --format=only-packages ignore packages with no vulnerabilities",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--author"
+   ],
+   "description": "Name of the author of the image",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--secrets"
+   ],
+   "description": "Scan for secrets in the image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--timestamp"
+   ],
+   "description": "Timestamp of image or tag creation",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--latest"
+   ],
+   "description": "Latest indexed image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-refresh"
+   ],
+   "description": "Only display base image refresh recommendations",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--only-update"
+   ],
+   "description": "Only display base image update recommendations",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--tag"
+   ],
+   "description": "Specify tag",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--all-images"
+   ],
+   "description": "Push all images instead of only the ones pushed during the watch command is running",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--interval"
+   ],
+   "description": "Interval in seconds between checks",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--refresh-registry"
+   ],
+   "description": "Refresh the list of repositories of a registry at every run. Only with --registry.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--registry"
+   ],
+   "description": "Registry to watch",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--repository"
+   ],
+   "description": "Repository to watch",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--workers"
+   ],
+   "description": "Number of concurrent workers",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--constraint"
+   ],
+   "description": "Placement constraints",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--container-label"
+   ],
+   "description": "Container labels",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--credential-spec"
+   ],
+   "description": "Credential spec for managed service account (Windows only)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--endpoint-mode"
+   ],
+   "description": "Endpoint mode (vip or dnsrr)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--generic-resource"
+   ],
+   "description": "User defined resources",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--group"
+   ],
+   "description": "Set one or more supplementary user groups for the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--hostname"
+   ],
+   "description": "Container hostname",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--limit-cpu"
+   ],
+   "description": "Limit CPUs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--limit-memory"
+   ],
+   "description": "Limit Memory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--limit-pids"
+   ],
+   "description": "Limit maximum number of processes (default 0 = unlimited)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--max-concurrent"
+   ],
+   "description": "Number of job tasks to run concurrently (default equal to --replicas)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mode"
+   ],
+   "description": "Service mode (\"replicated\", \"global\", \"replicated-job\", \"global-job\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-resolve-image"
+   ],
+   "description": "Do not query the registry to resolve image digest and supported platforms",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--placement-pref"
+   ],
+   "description": "Add a placement preference",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--replicas"
+   ],
+   "description": "Number of tasks",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--replicas-max-per-node"
+   ],
+   "description": "Maximum number of tasks per node (default 0 = unlimited)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--reserve-cpu"
+   ],
+   "description": "Reserve CPUs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--reserve-memory"
+   ],
+   "description": "Reserve Memory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--restart-condition"
+   ],
+   "description": "Restart when condition is met (\"none\", \"on-failure\", \"any\") (default \"any\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--restart-delay"
+   ],
+   "description": "Delay between restart attempts (ns|us|ms|s|m|h) (default 5s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--restart-max-attempts"
+   ],
+   "description": "Maximum number of restarts before giving up",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--restart-window"
+   ],
+   "description": "Window used to evaluate the restart policy (ns|us|ms|s|m|h)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-delay"
+   ],
+   "description": "Delay between task rollbacks (ns|us|ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-failure-action"
+   ],
+   "description": "Action on rollback failure (\"pause\", \"continue\") (default \"pause\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-max-failure-ratio"
+   ],
+   "description": "Failure rate to tolerate during a rollback (default 0)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-monitor"
+   ],
+   "description": "Duration after each task rollback to monitor for failure (ns|us|ms|s|m|h) (default 5s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-order"
+   ],
+   "description": "Rollback order (\"start-first\", \"stop-first\") (default \"stop-first\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback-parallelism"
+   ],
+   "description": "Maximum number of tasks rolled back simultaneously (0 to roll back all at once)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--stop-grace-period"
+   ],
+   "description": "Time to wait before force killing a container (ns|us|ms|s|m|h) (default 10s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-delay"
+   ],
+   "description": "Delay between updates (ns|us|ms|s|m|h) (default 0s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-failure-action"
+   ],
+   "description": "Action on update failure (\"pause\", \"continue\", \"rollback\") (default \"pause\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-max-failure-ratio"
+   ],
+   "description": "Failure rate to tolerate during an update (default 0)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-monitor"
+   ],
+   "description": "Duration after each task update to monitor for failure (ns|us|ms|s|m|h) (default 5s)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-order"
+   ],
+   "description": "Update order (\"start-first\", \"stop-first\") (default \"stop-first\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--update-parallelism"
+   ],
+   "description": "Maximum number of tasks updated simultaneously (0 to update all at once)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--with-registry-auth"
+   ],
+   "description": "Send registry authentication details to swarm agents",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-task-ids"
+   ],
+   "description": "Do not include task IDs in output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--raw"
+   ],
+   "description": "Do not neatly format logs",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--args"
+   ],
+   "description": "Service command args",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--config-add"
+   ],
+   "description": "Add or update a config file on a service",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--config-rm"
+   ],
+   "description": "Remove a configuration file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--constraint-add"
+   ],
+   "description": "Add or update a placement constraint",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--constraint-rm"
+   ],
+   "description": "Remove a constraint",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--container-label-add"
+   ],
+   "description": "Add or update a container label",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--container-label-rm"
+   ],
+   "description": "Remove a container label by its key",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-add"
+   ],
+   "description": "Add or update a custom DNS server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-option-add"
+   ],
+   "description": "Add or update a DNS option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-option-rm"
+   ],
+   "description": "Remove a DNS option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-rm"
+   ],
+   "description": "Remove a custom DNS server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-search-add"
+   ],
+   "description": "Add or update a custom DNS search domain",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dns-search-rm"
+   ],
+   "description": "Remove a DNS search domain",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--env-add"
+   ],
+   "description": "Add or update an environment variable",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--env-rm"
+   ],
+   "description": "Remove an environment variable",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--generic-resource-add"
+   ],
+   "description": "Add a Generic resource",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--generic-resource-rm"
+   ],
+   "description": "Remove a Generic resource",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--group-rm"
+   ],
+   "description": "Remove a previously added supplementary user group from the container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--host-add"
+   ],
+   "description": "Add a custom host-to-IP mapping (\"host:ip\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--host-rm"
+   ],
+   "description": "Remove a custom host-to-IP mapping (\"host:ip\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--image"
+   ],
+   "description": "Service image tag",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mount-add"
+   ],
+   "description": "Add or update a mount on a service",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mount-rm"
+   ],
+   "description": "Remove a mount by its target path",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--network-add"
+   ],
+   "description": "Add a network",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--network-rm"
+   ],
+   "description": "Remove a network",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--placement-pref-add"
+   ],
+   "description": "Add a placement preference",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--placement-pref-rm"
+   ],
+   "description": "Remove a placement preference",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--publish-add"
+   ],
+   "description": "Add or update a published port",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--publish-rm"
+   ],
+   "description": "Remove a published port by its target port",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rollback"
+   ],
+   "description": "Rollback to previous specification",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--secret-add"
+   ],
+   "description": "Add or update a secret on a service",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--secret-rm"
+   ],
+   "description": "Remove a secret",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--sysctl-add"
+   ],
+   "description": "Add or update a Sysctl option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--sysctl-rm"
+   ],
+   "description": "Remove a Sysctl option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ulimit-add"
+   ],
+   "description": "Add or update a ulimit option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ulimit-rm"
+   ],
+   "description": "Remove a ulimit option",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--compose-file"
+   ],
+   "description": "Path to a Compose file, or \"-\" to read from stdin",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--skip-interpolation"
+   ],
+   "description": "Skip interpolation and output only merged config",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--resolve-image"
+   ],
+   "description": "Query the registry to resolve image digest and supported platforms (\"always\", \"changed\", \"never\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ca-cert"
+   ],
+   "description": "Path to the PEM-formatted root CA certificate to use for the new cluster",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ca-key"
+   ],
+   "description": "Path to the PEM-formatted root CA key to use for the new cluster",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cert-expiry"
+   ],
+   "description": "Validity period for node certificates (ns|us|ms|s|m|h)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--external-ca"
+   ],
+   "description": "Specifications of one or more certificate signing endpoints",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rotate"
+   ],
+   "description": "Rotate the swarm CA - if no certificate or key are provided, new ones will be generated",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--advertise-addr"
+   ],
+   "description": "Advertised address (format: \"<ip|interface>[:port]\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--data-path-addr"
+   ],
+   "description": "Address or interface to use for data path traffic (format: \"<ip|interface>\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--listen-addr"
+   ],
+   "description": "Listen address (format: \"<ip|interface>[:port]\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--token"
+   ],
+   "description": "Token for entry into the swarm",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--autolock"
+   ],
+   "description": "Change manager autolocking setting (true|false)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dispatcher-heartbeat"
+   ],
+   "description": "Dispatcher heartbeat period (ns|us|ms|s|m|h)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--max-snapshots"
+   ],
+   "description": "Number of additional Raft snapshots to retain",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--snapshot-interval"
+   ],
+   "description": "Number of log entries between Raft snapshots",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--task-history-limit"
+   ],
+   "description": "Task history retention limit",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--local"
+   ],
+   "description": "Sign a locally tagged image",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--limit-bytes"
+   ],
+   "description": "Minimum size of the Cluster Volume in bytes",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--required-bytes"
+   ],
+   "description": "Maximum size of the Cluster Volume in bytes",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--sharing"
+   ],
+   "description": "Cluster Volume access sharing (\"none\", \"readonly\", \"onewriter\", \"all\")",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--topology-preferred"
+   ],
+   "description": "A topology that the Cluster Volume would be preferred in",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--topology-required"
+   ],
+   "description": "A topology that the Cluster Volume must be accessible from",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cluster"
+   ],
+   "description": "Display only cluster volumes, and use cluster volume list formatting",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--finalize"
+   ],
+   "description": "Ensure build records are finalized before exporting",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--addr"
+   ],
+   "description": "Address to bind the UI server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--compare"
+   ],
+   "description": "Compare with another build record",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--platform"
+   ],
+   "description": "Filter specified platforms of target image",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--prefer-index"
+   ],
+   "description": "When only a single source is specified, prefer outputting an image index or manifest list instead of performing a carbon copy",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--templates"
+   ],
+   "description": "Directory containing transformation templates",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-t",
+    "--transformation"
+   ],
+   "description": "Transformation to apply to compose model (default: docker/compose-bridge-kubernetes)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cors"
+   ],
+   "description": "CORS configuration: 'all', 'none', or a comma-separated list of allowed origins. Only applies when TCP connection is enabled.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-tcp"
+   ],
+   "description": "Disable TCP connection. Cannot be used with --tcp.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--tcp"
+   ],
+   "description": "Enable or change TCP port for connection (1-65535). Cannot be used with --no-tcp.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--mcp-registry"
+   ],
+   "description": "Import server from MCP registry URL into existing catalog",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-g",
+    "--global"
+   ],
+   "description": "Change the system wide configuration or the clients setup in your current git repo.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--additional-catalog"
+   ],
+   "description": "Additional catalog paths to append to the default catalogs",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--additional-config"
+   ],
+   "description": "Additional config paths to merge with the default config.yaml",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--additional-registry"
+   ],
+   "description": "Additional registry paths to merge with the default registry.yaml",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--additional-tools-config"
+   ],
+   "description": "Additional tools paths to merge with the default tools.yaml",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--block-network"
+   ],
+   "description": "Block tools from accessing forbidden network resources",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--block-secrets"
+   ],
+   "description": "Block secrets from being/received sent to/from tools",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--catalog"
+   ],
+   "description": "Paths to docker catalogs (absolute or relative to ~/.docker/mcp/catalogs/)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--debug-dns"
+   ],
+   "description": "Debug DNS resolution",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--enable-all-servers"
+   ],
+   "description": "Enable all servers in the catalog (instead of using individual --servers options)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--interceptor"
+   ],
+   "description": "List of interceptors to use (format: when:type:path, e.g. 'before:exec:/bin/path')",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--log-calls"
+   ],
+   "description": "Log calls to the tools",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--long-lived"
+   ],
+   "description": "Containers are long-lived and will not be removed until the gateway is stopped, useful for stateful servers",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--memory"
+   ],
+   "description": "Memory allocated to each MCP Server (default is 2Gb)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--oci-ref"
+   ],
+   "description": "OCI image references to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--servers"
+   ],
+   "description": "Names of the servers to enable (if non empty, ignore --registry flag)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--static"
+   ],
+   "description": "Enable static mode (aka pre-started servers)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--tools"
+   ],
+   "description": "List of tools to enable",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tools-config"
+   ],
+   "description": "Paths to the tools files (absolute or relative to ~/.docker/mcp/)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--transport"
+   ],
+   "description": "stdio, sse or streaming (default is stdio)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--verify-signatures"
+   ],
+   "description": "Verify signatures of the server images",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--watch"
+   ],
+   "description": "Watch for changes and reconfigure the gateway",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--provider"
+   ],
+   "description": "Supported: credstore, oauth/<provider>",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--server"
+   ],
+   "description": "Specify which server provides the tools (optional, will auto-discover if not provided)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--dir"
+   ],
+   "description": "Directory to generate key in, defaults to current directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--key"
+   ],
+   "description": "Path to the signer's public key file",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-f",
+    "--from"
+   ],
+   "description": "Existing transformation to copy (default: docker/compose-bridge-kubernetes)",
+   "takes_arg": true
+  }
+ ],
+ "commands": {
+  "": {
+   "description": null,
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "ai": {
+   "description": "Docker AI Agent - Ask Gordon",
+   "flags": [
+    11,
+    12,
+    13,
+    14,
+    15
+   ]
+  },
+  "attach": {
+   "description": "Attach local standard input, output, and error streams to a running container",
+   "flags": [
+    16,
+    17,
+    18
+   ]
+  },
+  "buildx": {
+   "description": "Docker Buildx",
+   "flags": [
+    19,
+    2
+   ]
+  },
+  "checkpoint": {
+   "description": "Manage checkpoints",
+   "flags": []
+  },
+  "cloud": {
+   "description": "Docker Cloud",
+   "flags": []
+  },
+  "commit": {
+   "description": "Create a new image from a container's changes",
+   "flags": [
+    20,
+    21,
+    22,
+    23
+   ]
+  },
+  "compose": {
+   "description": "Docker Compose",
+   "flags": [
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34
+   ]
+  },
+  "config": {
+   "description": "Manage Swarm configs",
+   "flags": []
+  },
+  "container": {
+   "description": "Manage containers",
+   "flags": []
+  },
+  "context": {
+   "description": "Manage contexts",
+   "flags": []
+  },
+  "cp": {
+   "description": "Copy files/folders between a container and the local filesystem",
+   "flags": [
+    35,
+    36,
+    37
+   ]
+  },
+  "create": {
+   "description": "Create a new container",
+   "flags": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    28,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    37,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136
+   ]
+  },
+  "debug": {
+   "description": "Get a shell into any image or container",
+   "flags": [
+    137,
+    138,
+    139,
+    112,
+    140,
+    141
+   ]
+  },
+  "desktop": {
+   "description": "Docker Desktop commands",
+   "flags": []
+  },
+  "diff": {
+   "description": "Inspect changes to files or directories on a container's filesystem",
+   "flags": []
+  },
+  "events": {
+   "description": "Get real time events from the server",
+   "flags": [
+    142,
+    143,
+    144,
+    145
+   ]
+  },
+  "exec": {
+   "description": "Execute a command in a running container",
+   "flags": [
+    146,
+    16,
+    70,
+    28,
+    83,
+    112,
+    127,
+    130,
+    136
+   ]
+  },
+  "export": {
+   "description": "Export a container's filesystem as a tar archive",
+   "flags": [
+    147
+   ]
+  },
+  "extension": {
+   "description": "Manages Docker extensions",
+   "flags": [
+    148
+   ]
+  },
+  "history": {
+   "description": "Show the history of an image",
+   "flags": [
+    143,
+    149,
+    150,
+    111,
+    37
+   ]
+  },
+  "image": {
+   "description": "Manage images",
+   "flags": []
+  },
+  "images": {
+   "description": "List images",
+   "flags": [
+    151,
+    152,
+    142,
+    143,
+    150,
+    37,
+    153
+   ]
+  },
+  "import": {
+   "description": "Import the contents from a tarball to create a filesystem image",
+   "flags": [
+    21,
+    22,
+    111
+   ]
+  },
+  "info": {
+   "description": "Display system-wide information",
+   "flags": [
+    154
+   ]
+  },
+  "init": {
+   "description": "Creates Docker-related starter files for your project",
+   "flags": [
+    141
+   ]
+  },
+  "inspect": {
+   "description": "Return low-level information on Docker objects",
+   "flags": [
+    154,
+    155,
+    156
+   ]
+  },
+  "kill": {
+   "description": "Kill one or more running containers",
+   "flags": [
+    157
+   ]
+  },
+  "load": {
+   "description": "Load an image from a tar archive or STDIN",
+   "flags": [
+    158,
+    111,
+    37
+   ]
+  },
+  "login": {
+   "description": "Authenticate to a registry",
+   "flags": [
+    159,
+    160,
+    161
+   ]
+  },
+  "logout": {
+   "description": "Log out from a registry",
+   "flags": []
+  },
+  "logs": {
+   "description": "Fetch the logs of a container",
+   "flags": [
+    162,
+    163,
+    144,
+    164,
+    165,
+    145
+   ]
+  },
+  "manifest": {
+   "description": "Manage Docker image manifests and manifest lists",
+   "flags": []
+  },
+  "mcp": {
+   "description": "Docker MCP Plugin",
+   "flags": [
+    10
+   ]
+  },
+  "model": {
+   "description": "Docker Model Runner",
+   "flags": []
+  },
+  "network": {
+   "description": "Manage networks",
+   "flags": []
+  },
+  "node": {
+   "description": "Manage Swarm nodes",
+   "flags": []
+  },
+  "pause": {
+   "description": "Pause all processes within one or more containers",
+   "flags": []
+  },
+  "plugin": {
+   "description": "Manage plugins",
+   "flags": []
+  },
+  "port": {
+   "description": "List port mappings or a specific mapping for the container",
+   "flags": []
+  },
+  "ps": {
+   "description": "List containers",
+   "flags": [
+    151,
+    142,
+    143,
+    166,
+    167,
+    150,
+    37,
+    155
+   ]
+  },
+  "pull": {
+   "description": "Download an image from a registry",
+   "flags": [
+    168,
+    64,
+    111,
+    37
+   ]
+  },
+  "push": {
+   "description": "Upload an image to a registry",
+   "flags": [
+    168,
+    64,
+    111,
+    37
+   ]
+  },
+  "rename": {
+   "description": "Rename a container",
+   "flags": []
+  },
+  "restart": {
+   "description": "Restart one or more containers",
+   "flags": [
+    157,
+    169
+   ]
+  },
+  "rm": {
+   "description": "Remove one or more containers",
+   "flags": [
+    170,
+    171,
+    172
+   ]
+  },
+  "rmi": {
+   "description": "Remove one or more images",
+   "flags": [
+    170,
+    173,
+    111
+   ]
+  },
+  "run": {
+   "description": "Create and run a new container from an image",
+   "flags": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    146,
+    16,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    28,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    37,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    18,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136
+   ]
+  },
+  "save": {
+   "description": "Save one or more images to a tar archive (streamed to STDOUT by default)",
+   "flags": [
+    147,
+    111
+   ]
+  },
+  "sbom": {
+   "description": "View the packaged-based Software Bill Of Materials (SBOM) for an image",
+   "flags": [
+    2,
+    174,
+    143,
+    175,
+    147,
+    111,
+    176
+   ]
+  },
+  "scout": {
+   "description": "Docker Scout",
+   "flags": []
+  },
+  "search": {
+   "description": "Search Docker Hub for images",
+   "flags": [
+    142,
+    143,
+    177,
+    150
+   ]
+  },
+  "secret": {
+   "description": "Manage Swarm secrets",
+   "flags": []
+  },
+  "service": {
+   "description": "Manage Swarm services",
+   "flags": []
+  },
+  "stack": {
+   "description": "Manage Swarm stacks",
+   "flags": []
+  },
+  "start": {
+   "description": "Start one or more stopped containers",
+   "flags": [
+    40,
+    178,
+    179,
+    16,
+    83
+   ]
+  },
+  "stats": {
+   "description": "Display a live stream of container(s) resource usage statistics",
+   "flags": [
+    151,
+    143,
+    180,
+    150
+   ]
+  },
+  "stop": {
+   "description": "Stop one or more running containers",
+   "flags": [
+    157,
+    169
+   ]
+  },
+  "swarm": {
+   "description": "Manage Swarm",
+   "flags": []
+  },
+  "system": {
+   "description": "Manage Docker",
+   "flags": []
+  },
+  "tag": {
+   "description": "Create a tag TARGET_IMAGE that refers to SOURCE_IMAGE",
+   "flags": []
+  },
+  "top": {
+   "description": "Display the running processes of a container",
+   "flags": []
+  },
+  "trust": {
+   "description": "Manage trust on Docker images",
+   "flags": []
+  },
+  "unpause": {
+   "description": "Unpause all processes within one or more containers",
+   "flags": []
+  },
+  "update": {
+   "description": "Update configuration of one or more containers",
+   "flags": [
+    41,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    98,
+    99,
+    100,
+    110,
+    117
+   ]
+  },
+  "version": {
+   "description": "Show the Docker version information",
+   "flags": [
+    154
+   ]
+  },
+  "volume": {
+   "description": "Manage volumes",
+   "flags": []
+  },
+  "wait": {
+   "description": "Block until one or more containers stop, then print their exit codes",
+   "flags": []
+  },
+  "ai config": {
+   "description": "Configuration management commands",
+   "flags": [
+    14
+   ]
+  },
+  "ai feedback": {
+   "description": "Share your feedback with Docker Inc.",
+   "flags": [
+    14
+   ]
+  },
+  "ai version": {
+   "description": "Show the version information",
+   "flags": [
+    14
+   ]
+  },
+  "buildx bake": {
+   "description": "Build from a file",
+   "flags": [
+    19,
+    2,
+    181,
+    182,
+    183,
+    29,
+    184,
+    185,
+    186,
+    187,
+    188,
+    32,
+    189,
+    115,
+    190,
+    191,
+    192
+   ]
+  },
+  "buildx build": {
+   "description": "Start a build",
+   "flags": [
+    19,
+    2,
+    38,
+    181,
+    39,
+    193,
+    194,
+    195,
+    196,
+    197,
+    182,
+    45,
+    183,
+    29,
+    198,
+    199,
+    185,
+    186,
+    104,
+    187,
+    200,
+    147,
+    111,
+    32,
+    189,
+    115,
+    190,
+    37,
+    191,
+    201,
+    121,
+    202,
+    203,
+    204,
+    128
+   ]
+  },
+  "buildx create": {
+   "description": "Create a new builder instance",
+   "flags": [
+    2,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    103,
+    212,
+    111,
+    213
+   ]
+  },
+  "buildx dial-stdio": {
+   "description": "Proxy current stdio streams to builder instance",
+   "flags": [
+    19,
+    2,
+    111,
+    32
+   ]
+  },
+  "buildx du": {
+   "description": "Disk usage",
+   "flags": [
+    19,
+    2,
+    214,
+    143,
+    215
+   ]
+  },
+  "buildx history": {
+   "description": "Commands to work on build records",
+   "flags": [
+    19,
+    2
+   ]
+  },
+  "buildx imagetools": {
+   "description": "Commands to work on images in registry",
+   "flags": [
+    19,
+    2
+   ]
+  },
+  "buildx inspect": {
+   "description": "Inspect current builder instance",
+   "flags": [
+    19,
+    2,
+    206
+   ]
+  },
+  "buildx ls": {
+   "description": "List builder instances",
+   "flags": [
+    2,
+    143,
+    150
+   ]
+  },
+  "buildx prune": {
+   "description": "Remove build cache",
+   "flags": [
+    19,
+    2,
+    151,
+    214,
+    170,
+    216,
+    217,
+    218,
+    215
+   ]
+  },
+  "buildx rm": {
+   "description": "Remove one or more builder instances",
+   "flags": [
+    19,
+    2,
+    219,
+    170,
+    220,
+    221
+   ]
+  },
+  "buildx stop": {
+   "description": "Stop builder instance",
+   "flags": [
+    19,
+    2
+   ]
+  },
+  "buildx use": {
+   "description": "Set the current builder instance",
+   "flags": [
+    19,
+    2,
+    222,
+    223
+   ]
+  },
+  "buildx version": {
+   "description": "Show buildx version information",
+   "flags": [
+    2
+   ]
+  },
+  "checkpoint create": {
+   "description": "Create a checkpoint from a running container",
+   "flags": [
+    179,
+    224
+   ]
+  },
+  "checkpoint ls": {
+   "description": "List checkpoints for a container",
+   "flags": [
+    179
+   ]
+  },
+  "checkpoint rm": {
+   "description": "Remove a checkpoint",
+   "flags": [
+    179
+   ]
+  },
+  "cloud accounts": {
+   "description": "Prints available accounts",
+   "flags": []
+  },
+  "cloud diagnose": {
+   "description": "Print diagnostic information",
+   "flags": []
+  },
+  "cloud start": {
+   "description": "Start a Docker Cloud session",
+   "flags": [
+    225,
+    226,
+    227,
+    228
+   ]
+  },
+  "cloud status": {
+   "description": "Show the status of the Docker Cloud connection",
+   "flags": [
+    154,
+    229
+   ]
+  },
+  "cloud stop": {
+   "description": "Stop a Docker Cloud session",
+   "flags": [
+    170
+   ]
+  },
+  "cloud version": {
+   "description": "Prints the version",
+   "flags": [
+    230,
+    231
+   ]
+  },
+  "compose attach": {
+   "description": "Attach local standard input, output, and error streams to a service's running container",
+   "flags": [
+    27,
+    16,
+    232,
+    17,
+    18
+   ]
+  },
+  "compose bridge": {
+   "description": "Convert compose files into another model",
+   "flags": [
+    27
+   ]
+  },
+  "compose build": {
+   "description": "Build or rebuild services",
+   "flags": [
+    27,
+    194,
+    19,
+    183,
+    98,
+    187,
+    188,
+    189,
+    115,
+    190,
+    37,
+    191,
+    202,
+    233
+   ]
+  },
+  "compose commit": {
+   "description": "Create a new image from a service container's changes",
+   "flags": [
+    27,
+    20,
+    21,
+    232,
+    22,
+    23
+   ]
+  },
+  "compose config": {
+   "description": "Parse, resolve and render compose file in canonical format",
+   "flags": [
+    27,
+    234,
+    143,
+    235,
+    236,
+    237,
+    238,
+    239,
+    240,
+    241,
+    242,
+    243,
+    244,
+    147,
+    245,
+    37,
+    246,
+    247,
+    248,
+    249
+   ]
+  },
+  "compose cp": {
+   "description": "Copy files/folders between a service container and the local filesystem",
+   "flags": [
+    27,
+    250,
+    35,
+    36,
+    232
+   ]
+  },
+  "compose create": {
+   "description": "Creates containers for a service",
+   "flags": [
+    27,
+    251,
+    252,
+    253,
+    254,
+    115,
+    255,
+    256,
+    257,
+    258
+   ]
+  },
+  "compose down": {
+   "description": "Stop and remove containers, networks",
+   "flags": [
+    27,
+    256,
+    259,
+    169,
+    172
+   ]
+  },
+  "compose events": {
+   "description": "Receive real time events from containers",
+   "flags": [
+    27,
+    230,
+    144,
+    145
+   ]
+  },
+  "compose exec": {
+   "description": "Execute a command in a running container",
+   "flags": [
+    27,
+    146,
+    70,
+    232,
+    260,
+    112,
+    130,
+    136
+   ]
+  },
+  "compose export": {
+   "description": "Export a service container's filesystem as a tar archive",
+   "flags": [
+    27,
+    232,
+    147
+   ]
+  },
+  "compose images": {
+   "description": "List images used by the created containers",
+   "flags": [
+    27,
+    143,
+    37
+   ]
+  },
+  "compose kill": {
+   "description": "Force stop service containers",
+   "flags": [
+    27,
+    256,
+    157
+   ]
+  },
+  "compose logs": {
+   "description": "View output from containers",
+   "flags": [
+    27,
+    163,
+    232,
+    261,
+    262,
+    144,
+    164,
+    165,
+    145
+   ]
+  },
+  "compose ls": {
+   "description": "List running compose projects",
+   "flags": [
+    27,
+    151,
+    214,
+    143,
+    37
+   ]
+  },
+  "compose pause": {
+   "description": "Pause services",
+   "flags": [
+    27
+   ]
+  },
+  "compose port": {
+   "description": "Print the public port for a port binding",
+   "flags": [
+    27,
+    232,
+    263
+   ]
+  },
+  "compose ps": {
+   "description": "List containers",
+   "flags": [
+    27,
+    151,
+    214,
+    143,
+    150,
+    264,
+    37,
+    247,
+    265
+   ]
+  },
+  "compose publish": {
+   "description": "Publish compose application",
+   "flags": [
+    27,
+    266,
+    267,
+    246,
+    268,
+    258
+   ]
+  },
+  "compose pull": {
+   "description": "Pull service images",
+   "flags": [
+    27,
+    269,
+    270,
+    271,
+    272,
+    37
+   ]
+  },
+  "compose push": {
+   "description": "Push service images",
+   "flags": [
+    27,
+    273,
+    271,
+    37
+   ]
+  },
+  "compose restart": {
+   "description": "Restart service containers",
+   "flags": [
+    27,
+    274,
+    169
+   ]
+  },
+  "compose rm": {
+   "description": "Removes stopped service containers",
+   "flags": [
+    27,
+    170,
+    275,
+    172
+   ]
+  },
+  "compose run": {
+   "description": "Run a one-off command on a service",
+   "flags": [
+    27,
+    251,
+    43,
+    44,
+    146,
+    69,
+    70,
+    276,
+    83,
+    91,
+    103,
+    277,
+    274,
+    113,
+    115,
+    37,
+    278,
+    255,
+    256,
+    118,
+    279,
+    280,
+    130,
+    133,
+    136
+   ]
+  },
+  "compose scale": {
+   "description": "Scale services",
+   "flags": [
+    27,
+    274
+   ]
+  },
+  "compose start": {
+   "description": "Start services",
+   "flags": [
+    27
+   ]
+  },
+  "compose stats": {
+   "description": "Display a live stream of container(s) resource usage statistics",
+   "flags": [
+    27,
+    151,
+    143,
+    180,
+    150
+   ]
+  },
+  "compose stop": {
+   "description": "Stop services",
+   "flags": [
+    27,
+    169
+   ]
+  },
+  "compose top": {
+   "description": "Display the running processes",
+   "flags": [
+    27
+   ]
+  },
+  "compose unpause": {
+   "description": "Unpause services",
+   "flags": [
+    27
+   ]
+  },
+  "compose up": {
+   "description": "Create and start containers",
+   "flags": [
+    27,
+    281,
+    282,
+    283,
+    284,
+    285,
+    251,
+    146,
+    286,
+    252,
+    287,
+    288,
+    253,
+    261,
+    274,
+    262,
+    254,
+    289,
+    115,
+    278,
+    255,
+    256,
+    290,
+    257,
+    169,
+    291,
+    292,
+    293,
+    229,
+    258
+   ]
+  },
+  "compose version": {
+   "description": "Show the Docker Compose version information",
+   "flags": [
+    27,
+    154,
+    231
+   ]
+  },
+  "compose volumes": {
+   "description": "List volumes",
+   "flags": [
+    27,
+    143,
+    37
+   ]
+  },
+  "compose wait": {
+   "description": "Block until containers of all (or specified) services stop.",
+   "flags": [
+    27,
+    294
+   ]
+  },
+  "compose watch": {
+   "description": "Watch build context for service and rebuild/refresh containers when files are updated",
+   "flags": [
+    27,
+    295,
+    296,
+    176
+   ]
+  },
+  "config create": {
+   "description": "Create a config from a file or STDIN",
+   "flags": [
+    91,
+    297
+   ]
+  },
+  "config inspect": {
+   "description": "Display detailed information on one or more configs",
+   "flags": [
+    154,
+    298
+   ]
+  },
+  "config ls": {
+   "description": "List configs",
+   "flags": [
+    142,
+    143,
+    37
+   ]
+  },
+  "config rm": {
+   "description": "Remove one or more configs",
+   "flags": []
+  },
+  "container attach": {
+   "description": "Attach local standard input, output, and error streams to a running container",
+   "flags": [
+    16,
+    17,
+    18
+   ]
+  },
+  "container commit": {
+   "description": "Create a new image from a container's changes",
+   "flags": [
+    20,
+    21,
+    22,
+    23
+   ]
+  },
+  "container cp": {
+   "description": "Copy files/folders between a container and the local filesystem",
+   "flags": [
+    35,
+    36,
+    37
+   ]
+  },
+  "container create": {
+   "description": "Create a new container",
+   "flags": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    28,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    37,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136
+   ]
+  },
+  "container diff": {
+   "description": "Inspect changes to files or directories on a container's filesystem",
+   "flags": []
+  },
+  "container exec": {
+   "description": "Execute a command in a running container",
+   "flags": [
+    146,
+    16,
+    70,
+    28,
+    83,
+    112,
+    127,
+    130,
+    136
+   ]
+  },
+  "container export": {
+   "description": "Export a container's filesystem as a tar archive",
+   "flags": [
+    147
+   ]
+  },
+  "container inspect": {
+   "description": "Display detailed information on one or more containers",
+   "flags": [
+    154,
+    155
+   ]
+  },
+  "container kill": {
+   "description": "Kill one or more running containers",
+   "flags": [
+    157
+   ]
+  },
+  "container logs": {
+   "description": "Fetch the logs of a container",
+   "flags": [
+    162,
+    163,
+    144,
+    164,
+    165,
+    145
+   ]
+  },
+  "container ls": {
+   "description": "List containers",
+   "flags": [
+    151,
+    142,
+    143,
+    166,
+    167,
+    150,
+    37,
+    155
+   ]
+  },
+  "container pause": {
+   "description": "Pause all processes within one or more containers",
+   "flags": []
+  },
+  "container port": {
+   "description": "List port mappings or a specific mapping for the container",
+   "flags": []
+  },
+  "container prune": {
+   "description": "Remove all stopped containers",
+   "flags": [
+    214,
+    170
+   ]
+  },
+  "container rename": {
+   "description": "Rename a container",
+   "flags": []
+  },
+  "container restart": {
+   "description": "Restart one or more containers",
+   "flags": [
+    157,
+    169
+   ]
+  },
+  "container rm": {
+   "description": "Remove one or more containers",
+   "flags": [
+    170,
+    171,
+    172
+   ]
+  },
+  "container run": {
+   "description": "Create and run a new container from an image",
+   "flags": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    146,
+    16,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    28,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    37,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    18,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136
+   ]
+  },
+  "container start": {
+   "description": "Start one or more stopped containers",
+   "flags": [
+    40,
+    178,
+    179,
+    16,
+    83
+   ]
+  },
+  "container stats": {
+   "description": "Display a live stream of container(s) resource usage statistics",
+   "flags": [
+    151,
+    143,
+    180,
+    150
+   ]
+  },
+  "container stop": {
+   "description": "Stop one or more running containers",
+   "flags": [
+    157,
+    169
+   ]
+  },
+  "container top": {
+   "description": "Display the running processes of a container",
+   "flags": []
+  },
+  "container unpause": {
+   "description": "Unpause all processes within one or more containers",
+   "flags": []
+  },
+  "container update": {
+   "description": "Update configuration of one or more containers",
+   "flags": [
+    41,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    98,
+    99,
+    100,
+    110,
+    117
+   ]
+  },
+  "container wait": {
+   "description": "Block until one or more containers stop, then print their exit codes",
+   "flags": []
+  },
+  "context create": {
+   "description": "Create a context",
+   "flags": [
+    299,
+    300,
+    301
+   ]
+  },
+  "context export": {
+   "description": "Export a context to a tar archive FILE or a tar stream on STDOUT.",
+   "flags": []
+  },
+  "context import": {
+   "description": "Import a context from a tar or zip file",
+   "flags": []
+  },
+  "context inspect": {
+   "description": "Display detailed information on one or more contexts",
+   "flags": [
+    154
+   ]
+  },
+  "context ls": {
+   "description": "List contexts",
+   "flags": [
+    143,
+    37
+   ]
+  },
+  "context rm": {
+   "description": "Remove one or more contexts",
+   "flags": [
+    170
+   ]
+  },
+  "context show": {
+   "description": "Print the name of the current context",
+   "flags": []
+  },
+  "context update": {
+   "description": "Update a context",
+   "flags": [
+    299,
+    300
+   ]
+  },
+  "context use": {
+   "description": "Set the current docker context",
+   "flags": []
+  },
+  "debug docker-cli-plugin-hooks": {
+   "description": null,
+   "flags": []
+  },
+  "desktop disable": {
+   "description": "Disable a feature",
+   "flags": []
+  },
+  "desktop enable": {
+   "description": "Enable a feature",
+   "flags": []
+  },
+  "desktop engine": {
+   "description": "Commands to list and switch engine modes (Windows only)",
+   "flags": []
+  },
+  "desktop kubernetes": {
+   "description": "Manage Kubernetes",
+   "flags": []
+  },
+  "desktop logs": {
+   "description": "Print log entries",
+   "flags": [
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309
+   ]
+  },
+  "desktop restart": {
+   "description": "Restart Docker Desktop",
+   "flags": [
+    146,
+    228
+   ]
+  },
+  "desktop start": {
+   "description": "Start Docker Desktop",
+   "flags": [
+    146,
+    228
+   ]
+  },
+  "desktop status": {
+   "description": "Show the status of the Docker Desktop engines",
+   "flags": [
+    143
+   ]
+  },
+  "desktop stop": {
+   "description": "Stop Docker Desktop",
+   "flags": [
+    146,
+    310,
+    228
+   ]
+  },
+  "desktop update": {
+   "description": "Manage Docker Desktop updates",
+   "flags": [
+    311,
+    37
+   ]
+  },
+  "desktop version": {
+   "description": "Show the Docker Desktop CLI plugin version information",
+   "flags": [
+    154,
+    231
+   ]
+  },
+  "extension dev": {
+   "description": "Extension development helpers",
+   "flags": []
+  },
+  "extension init": {
+   "description": "Create a new Docker Extension based on a template.",
+   "flags": [
+    312,
+    37,
+    313,
+    141
+   ]
+  },
+  "extension install": {
+   "description": "Install a Docker extension with the specified image",
+   "flags": [
+    170
+   ]
+  },
+  "extension ls": {
+   "description": "List installed Docker extensions",
+   "flags": [
+    143,
+    37
+   ]
+  },
+  "extension rm": {
+   "description": "Remove a Docker extension",
+   "flags": []
+  },
+  "extension share": {
+   "description": "Generate a link to share the extension.",
+   "flags": []
+  },
+  "extension update": {
+   "description": "Remove and re-install a Docker extension",
+   "flags": [
+    170
+   ]
+  },
+  "extension validate": {
+   "description": "Validate an extension image or metadata file",
+   "flags": [
+    314,
+    315,
+    316,
+    317,
+    318
+   ]
+  },
+  "extension version": {
+   "description": "Print the client and server versions",
+   "flags": []
+  },
+  "image history": {
+   "description": "Show the history of an image",
+   "flags": [
+    143,
+    149,
+    150,
+    111,
+    37
+   ]
+  },
+  "image import": {
+   "description": "Import the contents from a tarball to create a filesystem image",
+   "flags": [
+    21,
+    22,
+    111
+   ]
+  },
+  "image inspect": {
+   "description": "Display detailed information on one or more images",
+   "flags": [
+    154,
+    111
+   ]
+  },
+  "image load": {
+   "description": "Load an image from a tar archive or STDIN",
+   "flags": [
+    158,
+    111,
+    37
+   ]
+  },
+  "image ls": {
+   "description": "List images",
+   "flags": [
+    151,
+    152,
+    142,
+    143,
+    150,
+    37,
+    153
+   ]
+  },
+  "image prune": {
+   "description": "Remove unused images",
+   "flags": [
+    151,
+    214,
+    170
+   ]
+  },
+  "image pull": {
+   "description": "Download an image from a registry",
+   "flags": [
+    168,
+    64,
+    111,
+    37
+   ]
+  },
+  "image push": {
+   "description": "Upload an image to a registry",
+   "flags": [
+    168,
+    64,
+    111,
+    37
+   ]
+  },
+  "image rm": {
+   "description": "Remove one or more images",
+   "flags": [
+    170,
+    173,
+    111
+   ]
+  },
+  "image save": {
+   "description": "Save one or more images to a tar archive (streamed to STDOUT by default)",
+   "flags": [
+    147,
+    111
+   ]
+  },
+  "image tag": {
+   "description": "Create a tag TARGET_IMAGE that refers to SOURCE_IMAGE",
+   "flags": []
+  },
+  "manifest annotate": {
+   "description": "Add additional information to a local image manifest",
+   "flags": [
+    319,
+    320,
+    321,
+    322,
+    323
+   ]
+  },
+  "manifest create": {
+   "description": "Create a local manifest list for annotating and pushing to a registry",
+   "flags": [
+    324,
+    325
+   ]
+  },
+  "manifest inspect": {
+   "description": "Display an image manifest, or manifest list",
+   "flags": [
+    325,
+    318
+   ]
+  },
+  "manifest push": {
+   "description": "Push a manifest list to a repository",
+   "flags": [
+    325,
+    326
+   ]
+  },
+  "manifest rm": {
+   "description": "Delete one or more manifest lists from local storage",
+   "flags": []
+  },
+  "mcp catalog": {
+   "description": "Manage MCP server catalogs",
+   "flags": []
+  },
+  "mcp client": {
+   "description": "Manage MCP clients",
+   "flags": []
+  },
+  "mcp config": {
+   "description": "Manage the configuration",
+   "flags": []
+  },
+  "mcp feature": {
+   "description": "Manage experimental features",
+   "flags": []
+  },
+  "mcp gateway": {
+   "description": "Manage the MCP Server gateway",
+   "flags": []
+  },
+  "mcp policy": {
+   "description": "Manage secret policies",
+   "flags": []
+  },
+  "mcp secret": {
+   "description": "Manage secrets",
+   "flags": []
+  },
+  "mcp server": {
+   "description": "Manage servers",
+   "flags": []
+  },
+  "mcp tools": {
+   "description": "Manage tools",
+   "flags": [
+    143,
+    327,
+    215,
+    141
+   ]
+  },
+  "mcp version": {
+   "description": "Show the version information",
+   "flags": []
+  },
+  "model df": {
+   "description": "Show Docker Model Runner disk usage",
+   "flags": []
+  },
+  "model inspect": {
+   "description": "Display detailed information on one model",
+   "flags": [
+    328,
+    329
+   ]
+  },
+  "model install-runner": {
+   "description": "Install Docker Model Runner (Docker Engine only)",
+   "flags": [
+    330,
+    331,
+    332
+   ]
+  },
+  "model list": {
+   "description": "List the models pulled to your local environment",
+   "flags": [
+    230,
+    328,
+    37
+   ]
+  },
+  "model logs": {
+   "description": "Fetch the Docker Model Runner logs",
+   "flags": [
+    163,
+    333
+   ]
+  },
+  "model package": {
+   "description": "Package a GGUF file into a Docker model OCI artifact, with optional licenses.",
+   "flags": [
+    334,
+    335,
+    336,
+    337,
+    190
+   ]
+  },
+  "model ps": {
+   "description": "List running models",
+   "flags": []
+  },
+  "model pull": {
+   "description": "Pull a model from Docker Hub or HuggingFace to your local environment",
+   "flags": [
+    338
+   ]
+  },
+  "model push": {
+   "description": "Push a model to Docker Hub",
+   "flags": []
+  },
+  "model requests": {
+   "description": "Fetch requests+responses from Docker Model Runner",
+   "flags": [
+    163,
+    339,
+    340
+   ]
+  },
+  "model rm": {
+   "description": "Remove local models downloaded from Docker Hub",
+   "flags": [
+    170
+   ]
+  },
+  "model run": {
+   "description": "Run a model and interact with it using a submitted prompt or chat mode",
+   "flags": [
+    341,
+    342,
+    338
+   ]
+  },
+  "model status": {
+   "description": "Check if the Docker Model Runner is running",
+   "flags": [
+    230
+   ]
+  },
+  "model tag": {
+   "description": "Tag a model",
+   "flags": []
+  },
+  "model uninstall-runner": {
+   "description": "Uninstall Docker Model Runner",
+   "flags": [
+    236,
+    238
+   ]
+  },
+  "model unload": {
+   "description": "Unload running models",
+   "flags": [
+    250,
+    343
+   ]
+  },
+  "model version": {
+   "description": "Show the Docker Model Runner version",
+   "flags": []
+  },
+  "network connect": {
+   "description": "Connect a container to a network",
+   "flags": [
+    344,
+    210,
+    345,
+    86,
+    87,
+    93,
+    94
+   ]
+  },
+  "network create": {
+   "description": "Create a network",
+   "flags": [
+    346,
+    347,
+    348,
+    349,
+    350,
+    351,
+    352,
+    353,
+    354,
+    355,
+    356,
+    357,
+    358,
+    199,
+    359,
+    360,
+    361
+   ]
+  },
+  "network disconnect": {
+   "description": "Disconnect a container from a network",
+   "flags": [
+    170
+   ]
+  },
+  "network inspect": {
+   "description": "Display detailed information on one or more networks",
+   "flags": [
+    154,
+    318
+   ]
+  },
+  "network ls": {
+   "description": "List networks",
+   "flags": [
+    142,
+    143,
+    150,
+    37
+   ]
+  },
+  "network prune": {
+   "description": "Remove all unused networks",
+   "flags": [
+    214,
+    170
+   ]
+  },
+  "network rm": {
+   "description": "Remove one or more networks",
+   "flags": [
+    170
+   ]
+  },
+  "node demote": {
+   "description": "Demote one or more nodes from manager in the swarm",
+   "flags": []
+  },
+  "node inspect": {
+   "description": "Display detailed information on one or more nodes",
+   "flags": [
+    154,
+    298
+   ]
+  },
+  "node ls": {
+   "description": "List nodes in the swarm",
+   "flags": [
+    142,
+    143,
+    37
+   ]
+  },
+  "node promote": {
+   "description": "Promote one or more nodes to manager in the swarm",
+   "flags": []
+  },
+  "node ps": {
+   "description": "List tasks running on one or more nodes, defaults to current node",
+   "flags": [
+    142,
+    143,
+    362,
+    150,
+    37
+   ]
+  },
+  "node rm": {
+   "description": "Remove one or more nodes from the swarm",
+   "flags": [
+    170
+   ]
+  },
+  "node update": {
+   "description": "Update a node",
+   "flags": [
+    363,
+    364,
+    365,
+    366
+   ]
+  },
+  "plugin create": {
+   "description": "Create a plugin from a rootfs and configuration. Plugin data directory must contain config.json and rootfs directory.",
+   "flags": [
+    367
+   ]
+  },
+  "plugin disable": {
+   "description": "Disable a plugin",
+   "flags": [
+    170
+   ]
+  },
+  "plugin enable": {
+   "description": "Enable a plugin",
+   "flags": [
+    228
+   ]
+  },
+  "plugin inspect": {
+   "description": "Display detailed information on one or more plugins",
+   "flags": [
+    154
+   ]
+  },
+  "plugin install": {
+   "description": "Install a plugin",
+   "flags": [
+    344,
+    368,
+    64,
+    369
+   ]
+  },
+  "plugin ls": {
+   "description": "List plugins",
+   "flags": [
+    142,
+    143,
+    150,
+    37
+   ]
+  },
+  "plugin push": {
+   "description": "Push a plugin to a registry",
+   "flags": [
+    64
+   ]
+  },
+  "plugin rm": {
+   "description": "Remove one or more plugins",
+   "flags": [
+    170
+   ]
+  },
+  "plugin set": {
+   "description": "Change settings for a plugin",
+   "flags": []
+  },
+  "plugin upgrade": {
+   "description": "Upgrade an existing plugin",
+   "flags": [
+    64,
+    369,
+    370
+   ]
+  },
+  "sbom version": {
+   "description": "Show Docker sbom version information",
+   "flags": []
+  },
+  "scout compare": {
+   "description": "Compare two images and display differences (experimental)",
+   "flags": [
+    371,
+    143,
+    372,
+    373,
+    374,
+    375,
+    376,
+    377,
+    378,
+    379,
+    380,
+    381,
+    382,
+    383,
+    384,
+    147,
+    111,
+    385,
+    386,
+    387,
+    388,
+    389,
+    390,
+    391
+   ]
+  },
+  "scout config": {
+   "description": "Manage Docker Scout configuration",
+   "flags": []
+  },
+  "scout cves": {
+   "description": "Display CVEs identified in a software artifact",
+   "flags": [
+    162,
+    392,
+    393,
+    394,
+    395,
+    396,
+    143,
+    373,
+    374,
+    397,
+    376,
+    398,
+    399,
+    400,
+    377,
+    401,
+    402,
+    378,
+    380,
+    381,
+    382,
+    383,
+    403,
+    384,
+    147,
+    111,
+    385,
+    390,
+    391
+   ]
+  },
+  "scout enroll": {
+   "description": "Enroll an organization with Docker Scout",
+   "flags": []
+  },
+  "scout environment": {
+   "description": "Manage environments (experimental)",
+   "flags": [
+    384,
+    147,
+    111
+   ]
+  },
+  "scout policy": {
+   "description": "Evaluate policies against an image and display the policy evaluation results (experimental)",
+   "flags": [
+    396,
+    379,
+    384,
+    147,
+    111,
+    388,
+    389
+   ]
+  },
+  "scout push": {
+   "description": "Push an image or image index to Docker Scout",
+   "flags": [
+    404,
+    27,
+    384,
+    147,
+    111,
+    191,
+    405,
+    406
+   ]
+  },
+  "scout quickview": {
+   "description": "Quick overview of an image",
+   "flags": [
+    392,
+    374,
+    407,
+    379,
+    383,
+    384,
+    147,
+    111,
+    385,
+    390,
+    391
+   ]
+  },
+  "scout recommendations": {
+   "description": "Display available base image updates and remediation recommendations",
+   "flags": [
+    408,
+    409,
+    384,
+    147,
+    111,
+    385,
+    410
+   ]
+  },
+  "scout version": {
+   "description": "Show Docker Scout version information",
+   "flags": []
+  },
+  "scout watch": {
+   "description": "Watch repositories in a registry and push images and indexes to Docker Scout (experimental)",
+   "flags": [
+    411,
+    27,
+    412,
+    384,
+    413,
+    414,
+    415,
+    191,
+    410,
+    416
+   ]
+  },
+  "secret create": {
+   "description": "Create a secret from a file or STDIN as content",
+   "flags": [
+    350,
+    91,
+    297
+   ]
+  },
+  "secret inspect": {
+   "description": "Display detailed information on one or more secrets",
+   "flags": [
+    154,
+    298
+   ]
+  },
+  "secret ls": {
+   "description": "List secrets",
+   "flags": [
+    142,
+    143,
+    37
+   ]
+  },
+  "secret rm": {
+   "description": "Remove one or more secrets",
+   "flags": []
+  },
+  "service create": {
+   "description": "Create a new service",
+   "flags": [
+    43,
+    44,
+    0,
+    417,
+    418,
+    419,
+    146,
+    65,
+    66,
+    67,
+    420,
+    69,
+    70,
+    28,
+    421,
+    422,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    138,
+    423,
+    82,
+    89,
+    91,
+    424,
+    425,
+    426,
+    95,
+    96,
+    427,
+    428,
+    102,
+    103,
+    104,
+    106,
+    429,
+    108,
+    430,
+    113,
+    37,
+    116,
+    431,
+    432,
+    433,
+    434,
+    435,
+    436,
+    437,
+    438,
+    439,
+    440,
+    441,
+    442,
+    443,
+    444,
+    201,
+    445,
+    122,
+    125,
+    127,
+    128,
+    446,
+    447,
+    448,
+    449,
+    450,
+    451,
+    130,
+    452,
+    136
+   ]
+  },
+  "service inspect": {
+   "description": "Display detailed information on one or more services",
+   "flags": [
+    154,
+    298
+   ]
+  },
+  "service logs": {
+   "description": "Fetch the logs of a service or task",
+   "flags": [
+    162,
+    163,
+    362,
+    453,
+    150,
+    454,
+    144,
+    164,
+    165
+   ]
+  },
+  "service ls": {
+   "description": "List services",
+   "flags": [
+    142,
+    143,
+    37
+   ]
+  },
+  "service ps": {
+   "description": "List the tasks of one or more services",
+   "flags": [
+    142,
+    143,
+    362,
+    150,
+    37
+   ]
+  },
+  "service rm": {
+   "description": "Remove one or more services",
+   "flags": []
+  },
+  "service rollback": {
+   "description": "Revert changes to a service's configuration",
+   "flags": [
+    146,
+    37
+   ]
+  },
+  "service scale": {
+   "description": "Scale one or multiple replicated services",
+   "flags": [
+    146
+   ]
+  },
+  "service update": {
+   "description": "Update a service",
+   "flags": [
+    455,
+    43,
+    44,
+    456,
+    457,
+    458,
+    459,
+    460,
+    461,
+    419,
+    146,
+    462,
+    463,
+    464,
+    465,
+    466,
+    467,
+    420,
+    69,
+    468,
+    469,
+    310,
+    470,
+    471,
+    73,
+    472,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    473,
+    474,
+    423,
+    475,
+    82,
+    89,
+    364,
+    365,
+    424,
+    425,
+    426,
+    95,
+    96,
+    427,
+    476,
+    477,
+    478,
+    479,
+    106,
+    429,
+    108,
+    480,
+    481,
+    482,
+    483,
+    37,
+    116,
+    431,
+    432,
+    433,
+    434,
+    435,
+    436,
+    437,
+    438,
+    484,
+    439,
+    440,
+    441,
+    442,
+    443,
+    444,
+    485,
+    486,
+    445,
+    122,
+    487,
+    488,
+    127,
+    489,
+    490,
+    446,
+    447,
+    448,
+    449,
+    450,
+    451,
+    130,
+    452,
+    136
+   ]
+  },
+  "stack config": {
+   "description": "Outputs the final config file, after doing merges and interpolations",
+   "flags": [
+    491,
+    492
+   ]
+  },
+  "stack deploy": {
+   "description": "Deploy a new stack or update an existing stack",
+   "flags": [
+    491,
+    146,
+    296,
+    37,
+    493,
+    452
+   ]
+  },
+  "stack ls": {
+   "description": "List stacks",
+   "flags": [
+    143
+   ]
+  },
+  "stack ps": {
+   "description": "List the tasks in the stack",
+   "flags": [
+    142,
+    143,
+    362,
+    150,
+    37
+   ]
+  },
+  "stack rm": {
+   "description": "Remove one or more stacks",
+   "flags": [
+    146
+   ]
+  },
+  "stack services": {
+   "description": "List the services in the stack",
+   "flags": [
+    142,
+    143,
+    37
+   ]
+  },
+  "swarm ca": {
+   "description": "Display and rotate the root CA",
+   "flags": [
+    494,
+    495,
+    496,
+    146,
+    497,
+    37,
+    498
+   ]
+  },
+  "swarm join": {
+   "description": "Join a swarm as a node and/or manager",
+   "flags": [
+    499,
+    363,
+    500,
+    501,
+    502
+   ]
+  },
+  "swarm join-token": {
+   "description": "Manage join tokens",
+   "flags": [
+    37,
+    498
+   ]
+  },
+  "swarm leave": {
+   "description": "Leave the swarm",
+   "flags": [
+    170
+   ]
+  },
+  "swarm unlock": {
+   "description": "Unlock swarm",
+   "flags": []
+  },
+  "swarm unlock-key": {
+   "description": "Manage the unlock key",
+   "flags": [
+    37,
+    498
+   ]
+  },
+  "swarm update": {
+   "description": "Update the swarm",
+   "flags": [
+    503,
+    496,
+    504,
+    497,
+    505,
+    506,
+    507
+   ]
+  },
+  "system df": {
+   "description": "Show docker disk usage",
+   "flags": [
+    143,
+    318
+   ]
+  },
+  "system events": {
+   "description": "Get real time events from the server",
+   "flags": [
+    142,
+    143,
+    144,
+    145
+   ]
+  },
+  "system info": {
+   "description": "Display system-wide information",
+   "flags": [
+    154
+   ]
+  },
+  "system prune": {
+   "description": "Remove unused data",
+   "flags": [
+    151,
+    214,
+    170,
+    249
+   ]
+  },
+  "trust inspect": {
+   "description": "Return low-level information about keys and signatures",
+   "flags": [
+    298
+   ]
+  },
+  "trust key": {
+   "description": "Manage keys for signing Docker images",
+   "flags": []
+  },
+  "trust revoke": {
+   "description": "Remove trust for an image",
+   "flags": [
+    258
+   ]
+  },
+  "trust sign": {
+   "description": "Sign an image",
+   "flags": [
+    508
+   ]
+  },
+  "trust signer": {
+   "description": "Manage entities who can sign Docker images",
+   "flags": []
+  },
+  "volume create": {
+   "description": "Create a volume",
+   "flags": [
+    363,
+    350,
+    422,
+    199,
+    509,
+    359,
+    510,
+    360,
+    201,
+    511,
+    512,
+    513,
+    156
+   ]
+  },
+  "volume inspect": {
+   "description": "Display detailed information on one or more volumes",
+   "flags": [
+    154
+   ]
+  },
+  "volume ls": {
+   "description": "List volumes",
+   "flags": [
+    514,
+    142,
+    143,
+    37
+   ]
+  },
+  "volume prune": {
+   "description": "Remove unused local volumes",
+   "flags": [
+    151,
+    214,
+    170
+   ]
+  },
+  "volume rm": {
+   "description": "Remove one or more volumes",
+   "flags": [
+    170
+   ]
+  },
+  "volume update": {
+   "description": "Update a volume (cluster volumes only)",
+   "flags": [
+    363
+   ]
+  },
+  "ai config get": {
+   "description": "Get the current configuration",
+   "flags": [
+    14
+   ]
+  },
+  "ai config set-feature": {
+   "description": "Enable or disable a feature",
+   "flags": [
+    14
+   ]
+  },
+  "buildx history export": {
+   "description": "Export build records into Docker Desktop bundle",
+   "flags": [
+    19,
+    2,
+    250,
+    515,
+    147
+   ]
+  },
+  "buildx history import": {
+   "description": "Import build records into Docker Desktop",
+   "flags": [
+    19,
+    2,
+    29
+   ]
+  },
+  "buildx history inspect": {
+   "description": "Inspect a build record",
+   "flags": [
+    19,
+    2,
+    143
+   ]
+  },
+  "buildx history logs": {
+   "description": "Print the logs of a build record",
+   "flags": [
+    19,
+    2,
+    32
+   ]
+  },
+  "buildx history ls": {
+   "description": "List build records",
+   "flags": [
+    19,
+    2,
+    214,
+    143,
+    508,
+    150
+   ]
+  },
+  "buildx history open": {
+   "description": "Open a build record in Docker Desktop",
+   "flags": [
+    19,
+    2
+   ]
+  },
+  "buildx history rm": {
+   "description": "Remove build records",
+   "flags": [
+    19,
+    2,
+    250
+   ]
+  },
+  "buildx history trace": {
+   "description": "Show the OpenTelemetry trace of a build record",
+   "flags": [
+    19,
+    2,
+    516,
+    517
+   ]
+  },
+  "buildx imagetools create": {
+   "description": "Create a new image based on source images",
+   "flags": [
+    19,
+    2,
+    39,
+    205,
+    27,
+    29,
+    518,
+    519,
+    32,
+    203
+   ]
+  },
+  "buildx imagetools inspect": {
+   "description": "Show details of an image in the registry",
+   "flags": [
+    19,
+    2,
+    143,
+    454
+   ]
+  },
+  "compose bridge convert": {
+   "description": "Convert compose files to Kubernetes manifests, Helm charts, or another model",
+   "flags": [
+    27,
+    147,
+    520,
+    521
+   ]
+  },
+  "compose bridge transformations": {
+   "description": "Manage transformation images",
+   "flags": [
+    27
+   ]
+  },
+  "desktop disable model-runner": {
+   "description": "Disable Docker Model Runner",
+   "flags": []
+  },
+  "desktop enable model-runner": {
+   "description": "Manage Docker Model Runner settings",
+   "flags": [
+    522,
+    331,
+    523,
+    524
+   ]
+  },
+  "desktop engine ls": {
+   "description": "List available engine modes (Windows only)",
+   "flags": [
+    143
+   ]
+  },
+  "desktop engine use": {
+   "description": "Switch between Windows and Linux containers (Windows only)",
+   "flags": []
+  },
+  "desktop kubernetes images": {
+   "description": "List Kubernetes images used by Docker Desktop",
+   "flags": [
+    143
+   ]
+  },
+  "extension dev debug": {
+   "description": "Set the debug mode for an extension",
+   "flags": []
+  },
+  "extension dev reset": {
+   "description": "Reset the source and disables the debug mode for the extension UI",
+   "flags": []
+  },
+  "extension dev ui-source": {
+   "description": "Set a new source for the extension UI",
+   "flags": []
+  },
+  "mcp catalog add": {
+   "description": "Add a server to a catalog",
+   "flags": [
+    310
+   ]
+  },
+  "mcp catalog bootstrap": {
+   "description": "Create a starter catalog file with Docker and Docker Hub server entries as examples",
+   "flags": []
+  },
+  "mcp catalog create": {
+   "description": "Create a new empty catalog",
+   "flags": []
+  },
+  "mcp catalog export": {
+   "description": "Export a configured catalog to a file",
+   "flags": []
+  },
+  "mcp catalog fork": {
+   "description": "Create a copy of an existing catalog",
+   "flags": []
+  },
+  "mcp catalog import": {
+   "description": "Import a catalog from URL or file",
+   "flags": [
+    27,
+    525
+   ]
+  },
+  "mcp catalog init": {
+   "description": "Initialize the catalog system",
+   "flags": []
+  },
+  "mcp catalog ls": {
+   "description": "List all configured catalogs",
+   "flags": [
+    143
+   ]
+  },
+  "mcp catalog reset": {
+   "description": "Reset the catalog system",
+   "flags": []
+  },
+  "mcp catalog rm": {
+   "description": "Remove a catalog",
+   "flags": []
+  },
+  "mcp catalog show": {
+   "description": "Display catalog contents",
+   "flags": [
+    143
+   ]
+  },
+  "mcp catalog update": {
+   "description": "Update catalog(s) from remote sources",
+   "flags": []
+  },
+  "mcp client connect": {
+   "description": "Connect the Docker MCP Toolkit to a client. Supported clients: claude-code claude-desktop codex continue cursor gemini goose gordon lmstudio opencode sema4 vscode zed",
+   "flags": [
+    526,
+    37
+   ]
+  },
+  "mcp client disconnect": {
+   "description": "Disconnect the Docker MCP Toolkit from a client. Supported clients: claude-code claude-desktop codex continue cursor gemini goose gordon lmstudio opencode sema4 vscode zed",
+   "flags": [
+    526,
+    37
+   ]
+  },
+  "mcp client ls": {
+   "description": "List client configurations",
+   "flags": [
+    526,
+    230
+   ]
+  },
+  "mcp config read": {
+   "description": "Read the configuration",
+   "flags": []
+  },
+  "mcp config reset": {
+   "description": "Reset the configuration",
+   "flags": []
+  },
+  "mcp config write": {
+   "description": "Write the configuration",
+   "flags": []
+  },
+  "mcp feature disable": {
+   "description": "Disable an experimental feature",
+   "flags": []
+  },
+  "mcp feature enable": {
+   "description": "Enable an experimental feature",
+   "flags": []
+  },
+  "mcp feature ls": {
+   "description": "List all available features and their status",
+   "flags": []
+  },
+  "mcp gateway run": {
+   "description": "Run the gateway",
+   "flags": [
+    527,
+    528,
+    529,
+    530,
+    531,
+    532,
+    533,
+    0,
+    55,
+    534,
+    27,
+    535,
+    536,
+    537,
+    538,
+    525,
+    539,
+    540,
+    332,
+    414,
+    405,
+    541,
+    542,
+    543,
+    544,
+    545,
+    215,
+    546,
+    547
+   ]
+  },
+  "mcp policy dump": {
+   "description": "Dump the policy content",
+   "flags": []
+  },
+  "mcp policy set": {
+   "description": "Set a policy for secret management in Docker Desktop",
+   "flags": []
+  },
+  "mcp secret ls": {
+   "description": "List all secret names in Docker Desktop's secret store",
+   "flags": [
+    230
+   ]
+  },
+  "mcp secret rm": {
+   "description": "Remove secrets from Docker Desktop's secret store",
+   "flags": [
+    250
+   ]
+  },
+  "mcp secret set": {
+   "description": "Set a secret in Docker Desktop's secret store",
+   "flags": [
+    548
+   ]
+  },
+  "mcp server disable": {
+   "description": "Disable a server or multiple servers",
+   "flags": []
+  },
+  "mcp server enable": {
+   "description": "Enable a server or multiple servers",
+   "flags": []
+  },
+  "mcp server inspect": {
+   "description": "Get information about a server or inspect an OCI artifact",
+   "flags": []
+  },
+  "mcp server ls": {
+   "description": "List enabled servers",
+   "flags": [
+    230
+   ]
+  },
+  "mcp server reset": {
+   "description": "Disable all the servers",
+   "flags": []
+  },
+  "mcp tools call": {
+   "description": "Call a tool",
+   "flags": [
+    143,
+    327,
+    215,
+    141
+   ]
+  },
+  "mcp tools count": {
+   "description": "Count tools",
+   "flags": [
+    143,
+    327,
+    215,
+    141
+   ]
+  },
+  "mcp tools disable": {
+   "description": "disable one or more tools",
+   "flags": [
+    143,
+    327,
+    215,
+    141,
+    549
+   ]
+  },
+  "mcp tools enable": {
+   "description": "enable one or more tools",
+   "flags": [
+    143,
+    327,
+    215,
+    141,
+    549
+   ]
+  },
+  "mcp tools inspect": {
+   "description": "Inspect a tool",
+   "flags": [
+    143,
+    327,
+    215,
+    141
+   ]
+  },
+  "mcp tools ls": {
+   "description": "List tools",
+   "flags": [
+    143,
+    327,
+    215,
+    141
+   ]
+  },
+  "trust key generate": {
+   "description": "Generate and load a signing key-pair",
+   "flags": [
+    550
+   ]
+  },
+  "trust key load": {
+   "description": "Load a private key file for signing",
+   "flags": [
+    103
+   ]
+  },
+  "trust signer add": {
+   "description": "Add a signer",
+   "flags": [
+    551
+   ]
+  },
+  "trust signer remove": {
+   "description": "Remove a signer",
+   "flags": [
+    170
+   ]
+  },
+  "buildx history inspect attachment": {
+   "description": "Inspect a build record attachment",
+   "flags": [
+    19,
+    2,
+    111,
+    156
+   ]
+  },
+  "compose bridge transformations create": {
+   "description": "Create a new transformation",
+   "flags": [
+    27,
+    552
+   ]
+  },
+  "compose bridge transformations list": {
+   "description": "List available transformations",
+   "flags": [
+    27,
+    143,
+    37
+   ]
+  }
+ }
+}

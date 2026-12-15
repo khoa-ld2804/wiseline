@@ -1,0 +1,289 @@
+//! Port of internal/term/{tracker_test.go,replay_test.go}. The tracker tests
+//! run always; the replay test needs WIS_DUMP_REPLAY set to a hex dump file.
+
+const std = @import("std");
+const ansi = @import("ansi.zig");
+const vt = @import("vt.zig");
+const tracker_mod = @import("tracker.zig");
+const Tracker = tracker_mod.Tracker;
+
+const testing = std.testing;
+
+// A simulated bash session: prompt paint wrapped in PS/PE markers, then the
+// shell echoing what the user typed. Caller owns the returned tracker.
+fn feedSession(chunks: []const []const u8) !*Tracker {
+    const alloc = testing.allocator;
+    const tr = try Tracker.create(alloc, 24, 80);
+    errdefer tr.destroy();
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+    for (chunks) |c| {
+        const res = try sc.scanOrdered(c);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+    return tr;
+}
+
+test "prompt anchor and command" {
+    const tr = try feedSession(&.{
+        "\x1b]6973;PS\x07user@host:~$ \x1b]6973;PE\x07",
+        "git ch",
+    });
+    defer tr.destroy();
+    const st = tr.state();
+    try testing.expectEqualStrings("git ch", st.command);
+    try testing.expectEqual(@as(usize, 6), st.cursor_offset);
+    try testing.expectEqual(@as(i64, 13), st.prompt_end_col);
+    try testing.expect(tr.cursorAtCommandEnd());
+    try testing.expectEqualStrings("git ch", tr.commandBeforeCursor());
+}
+
+test "cwd marker" {
+    const tr = try feedSession(&.{
+        "\x1b]6973;CWD;/home/khoale/caf\xc3\xa9\x07",
+    });
+    defer tr.destroy();
+    try testing.expectEqualStrings("/home/khoale/café", tr.cwdValue());
+}
+
+test "line edit rewrite" {
+    // readline backspace redraw: \r, move right past the prompt, shorter
+    // text, then erase-to-end.
+    const tr = try feedSession(&.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "git checkut",
+        "\r\x1b[2Cgit check\x1b[K",
+    });
+    defer tr.destroy();
+    const st = tr.state();
+    try testing.expectEqualStrings("git check", st.command);
+}
+
+test "cursor mid line" {
+    // readline home (cursor to prompt end) then right one char.
+    const tr = try feedSession(&.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "git ch",
+        "\r\x1b[3C", // home then right one
+    });
+    defer tr.destroy();
+    const st = tr.state();
+    try testing.expectEqualStrings("git ch", st.command);
+    try testing.expectEqual(@as(usize, 1), st.cursor_offset);
+    try testing.expect(!tr.cursorAtCommandEnd());
+    try testing.expectEqualStrings("g", tr.commandBeforeCursor());
+}
+
+test "prompt scroll reanchor" {
+    // 5-row screen: fill it, prompt lands on the last row, then type past
+    // the width so the line wraps and scrolls.
+    const alloc = testing.allocator;
+    const tr = try Tracker.create(alloc, 5, 10);
+    defer tr.destroy();
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+    const feeds = [_][]const u8{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "abcdefgh", // fills the row: prompt(2)+8=10 cols, no wrap yet
+        "ijkl", // wraps to next row -> scrolls
+    };
+    for (feeds) |f| {
+        const res = try sc.scanOrdered(f);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+    const st = tr.state();
+    try testing.expectEqualStrings("abcdefghijkl", st.command);
+    try testing.expectEqual(@as(usize, 12), st.cursor_offset);
+}
+
+test "alt screen suppresses anchor" {
+    const tr = try feedSession(&.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "vim ",
+        "\x1b[?1049h",
+    });
+    defer tr.destroy();
+    try testing.expect(tr.terminalAppActive());
+    try testing.expect(!tr.hasPromptAnchor());
+}
+
+test "fallback anchor" {
+    // markerless shell: the session anchors at the cursor BEFORE the first
+    // keystroke is forwarded (the cursor sits right after the prompt).
+    const tr = try feedSession(&.{"$ "});
+    defer tr.destroy();
+    try testing.expect(tr.wantsFallbackAnchor());
+    tr.setFallbackAnchor();
+    try tr.process("ls", null);
+    try tr.refreshCommand();
+    const st = tr.state();
+    try testing.expectEqualStrings("ls", st.command);
+}
+
+test "row ansi repaints attrs" {
+    const tr = try feedSession(&.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "\x1b[31mred\x1b[0m plain",
+    });
+    defer tr.destroy();
+    const row = try tr.rowANSI(tr.state().cursor_row);
+    defer testing.allocator.free(row);
+    const has_color = std.mem.indexOf(u8, row, "\x1b[38;5;1mred") != null or
+        std.mem.indexOf(u8, row, "\x1b[31mred") != null;
+    try testing.expect(has_color); // row ansi lost color
+    try testing.expect(std.mem.indexOf(u8, row, "plain") != null); // row ansi lost text
+}
+
+// ---- vt parser coverage (vt.go had no dedicated Go test file; these pin
+// ---- the behaviors the tracker suite relies on). ----
+
+test "screen feed wraps and tracks cursor" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 3, 10);
+    defer s.destroy();
+    try s.feed("0123456789AB"); // wraps after 10 cols
+    try testing.expectEqual(@as(usize, 1), s.cursor().row);
+    try testing.expectEqual(@as(usize, 2), s.cursor().col);
+    try testing.expect(s.rowWrapped(0));
+    const text = try s.rowText(0);
+    defer alloc.free(text);
+    try testing.expectEqualStrings("0123456789", text);
+}
+
+test "screen feed split across chunks holds incomplete utf-8" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 2, 20);
+    defer s.destroy();
+    try s.feed("caf"); // incomplete é (\xc3\xa9) next chunk
+    try s.feed("\xc3\xa9!");
+    const text = try s.rowText(0);
+    defer alloc.free(text);
+    try testing.expectEqualStrings("café!", text);
+}
+
+test "screen incomplete escape held pending" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 2, 20);
+    defer s.destroy();
+    try s.feed("ab\x1b[");
+    {
+        const text = try s.rowText(0);
+        defer alloc.free(text);
+        try testing.expectEqualStrings("ab", text);
+    }
+    try s.feed("2C"); // completes \x1b[2C — cursor right 2
+    {
+        const text = try s.rowText(0);
+        defer alloc.free(text);
+        try testing.expectEqual(@as(usize, 4), s.cursor().col); // ab + 2 right
+    }
+}
+
+test "screen wide chars occupy two cells" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 2, 20);
+    defer s.destroy();
+    try s.feed("中x");
+    const text = try s.rowText(0);
+    defer alloc.free(text);
+    try testing.expectEqualStrings("中x", text);
+    // Go put() advances the cursor by ONE cell after a wide char: the next
+    // character lands on the wide continuation cell.
+    try testing.expectEqual(@as(usize, 2), s.cursor().col);
+    const c0 = s.cellAt(0, 0);
+    try testing.expectEqual(@as(u21, '中'), c0.ch);
+    const c1 = s.cellAt(0, 1);
+    try testing.expectEqual(@as(u21, 'x'), c1.ch); // overwrote the continuation
+    const c2 = s.cellAt(0, 2);
+    try testing.expectEqual(@as(u21, 0), c2.ch);
+}
+
+test "screen alt screen roundtrip keeps geometry" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 4, 20);
+    defer s.destroy();
+    try s.feed("main");
+    try s.feed("\x1b[?1049h"); // enter alt
+    try testing.expect(s.alternate());
+    try s.feed("alt text\x1b[?1049l"); // exit alt
+    try testing.expect(!s.alternate());
+    const text = try s.rowText(0);
+    defer alloc.free(text);
+    // Go's snapshot aliases the live rows and eraseDisplay(2) wipes them, so
+    // the restored main screen is blank; the port reproduces that state.
+    try testing.expectEqualStrings("", text);
+}
+
+test "screen scroll region and RI" {
+    const alloc = testing.allocator;
+    const s = try vt.Screen.create(alloc, 4, 10);
+    defer s.destroy();
+    try s.feed("a\r\nb\r\nc\r\nd"); // 4 rows
+    try s.feed("\x1b[1;2r"); // scroll region rows 1-2 (0-based 0..1)
+    try testing.expectEqual(@as(usize, 0), s.cursor().row);
+    try s.feed("\x1bM"); // RI at top -> scrollDown within region
+    const row0 = try s.rowText(0);
+    defer alloc.free(row0);
+    try testing.expectEqualStrings("", row0); // blank row inserted at region top
+    const row1 = try s.rowText(1);
+    defer alloc.free(row1);
+    try testing.expectEqualStrings("a", row1); // old row 0 shifted down
+}
+
+// Port of replay_test.go: feeds the exact byte stream captured from a real
+// bash startup (WIS_DUMP_BYTES hex dump, one read-chunk per line).
+extern "c" fn getenv(name: [*:0]const u8) ?[*:0]u8;
+
+test "replay dump" {
+    const path_env = getenv("WIS_DUMP_REPLAY") orelse {
+        return error.SkipZigTest; // set WIS_DUMP_REPLAY=<hex dump file>
+    };
+    const alloc = testing.allocator;
+    const path = try alloc.dupe(u8, std.mem.span(path_env));
+    defer alloc.free(path);
+    const io = std.Options.debug_io;
+    const data = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(16 << 20)) catch |err| {
+        std.debug.print("replay: cannot read {s} ({t})\n", .{ path, err });
+        return err;
+    };
+    defer alloc.free(data);
+
+    const tr = try Tracker.create(alloc, 24, 80);
+    defer tr.destroy();
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+
+    var it = std.mem.splitScalar(u8, data, '\n');
+    while (it.next()) |line| {
+        var fields = std.mem.tokenizeAny(u8, line, " \t\r");
+        var chunk: std.ArrayListUnmanaged(u8) = .empty;
+        defer chunk.deinit(alloc);
+        while (fields.next()) |f| {
+            var b: u8 = 0;
+            for (f) |c| {
+                b = b << 4 | hexVal(c);
+            }
+            try chunk.append(alloc, b);
+        }
+        if (chunk.items.len == 0) continue;
+        const res = try sc.scanOrdered(chunk.items);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+    const st = tr.state();
+    std.debug.print("replay: command={s} row={d} col={d}\n", .{ st.command, st.cursor_row, st.cursor_col });
+}
+
+fn hexVal(c: u8) u8 {
+    return switch (c) {
+        '0'...'9' => c - '0',
+        'a'...'f' => c - 'a' + 10,
+        'A'...'F' => c - 'A' + 10,
+        else => 0,
+    };
+}
+
+test {
+    _ = ansi;
+    _ = vt;
+    _ = tracker_mod;
+}

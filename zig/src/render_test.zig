@@ -1,0 +1,319 @@
+//! Tests for render.zig. The Go repo ships no render_test.go — these pin the
+//! geometry math, the cell-width-aware padding, and the popup draw/clear
+//! cycle against a live tracker (which the Go session e2e exercised).
+
+const std = @import("std");
+const render = @import("render.zig");
+const ansi = @import("term/ansi.zig");
+const tracker_mod = @import("term/tracker.zig");
+const spec = @import("spec/model.zig");
+
+const testing = std.testing;
+const Tracker = tracker_mod.Tracker;
+
+const alloc = testing.allocator;
+
+fn suggestion(name: []const u8, desc: []const u8, t: spec.SuggestionType) spec.Suggestion {
+    return .{ .name = name, .description = desc, .suggestion_type = t };
+}
+
+fn feedTracker(tr: *Tracker, chunks: []const []const u8) !void {
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+    for (chunks) |c| {
+        const res = try sc.scanOrdered(c);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+}
+
+// ---- ghost text ----
+
+test "drawGhost: exact escape sequence and visibility" {
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+
+    try r.drawGhost(alloc, &out, "status", 2, 80);
+    try testing.expect(r.ghostVisible());
+    try testing.expectEqualStrings(
+        "\x1b7\x1b[K\x1b[38;5;8mstatus\x1b[0m\x1b8",
+        out.items,
+    );
+
+    var clear_buf: std.ArrayList(u8) = .empty;
+    defer clear_buf.deinit(alloc);
+    try r.clearGhost(alloc, &clear_buf);
+    try testing.expect(!r.ghostVisible());
+    try testing.expectEqualStrings("\x1b7\x1b[K\x1b8", clear_buf.items);
+
+    // second clear is a no-op (nothing drawn)
+    var again: std.ArrayList(u8) = .empty;
+    defer again.deinit(alloc);
+    try r.clearGhost(alloc, &again);
+    try testing.expectEqual(@as(usize, 0), again.items.len);
+}
+
+test "drawGhost: truncates by cells, never splits a wide char" {
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+
+    // 中 is 2 cells: with 3 cells available only one 中 fits.
+    try r.drawGhost(alloc, &out, "中中中", 1, 4);
+    const body = out.items;
+    const count = std.mem.count(u8, body, "中");
+    try testing.expectEqual(@as(usize, 1), count);
+
+    // cursor at the right edge: nothing fits
+    var out2: std.ArrayList(u8) = .empty;
+    defer out2.deinit(alloc);
+    try r.drawGhost(alloc, &out2, "tail", 4, 4);
+    try testing.expectEqual(@as(usize, 0), out2.items.len);
+    try testing.expect(r.ghostVisible()); // still drawn from the first call
+}
+
+test "drawGhost: masks control characters" {
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try r.drawGhost(alloc, &out, "a\x1b[31mb", 0, 80);
+    try testing.expect(std.mem.indexOf(u8, out.items, "a?[31mb") != null);
+}
+
+// ---- placement ----
+
+test "placePopup: below when there is room" {
+    const p = render.placePopup(5, 5, 5, 24, 7);
+    try testing.expect(!p.above);
+    try testing.expectEqual(@as(i64, 7), p.max_rows);
+}
+
+test "placePopup: flips above when more room above" {
+    // 5-row terminal, command on the last row, prompt starting at row 2:
+    // nothing below, 2 rows above.
+    const p = render.placePopup(4, 2, 4, 5, 7);
+    try testing.expect(p.above);
+    try testing.expectEqual(@as(i64, 2), p.max_rows);
+}
+
+test "placePopup: clamps to rows below when below wins" {
+    const p = render.placePopup(0, 0, 0, 5, 7); // 4 below, 0 above
+    try testing.expect(!p.above);
+    try testing.expectEqual(@as(i64, 4), p.max_rows);
+}
+
+// ---- text shaping ----
+
+test "padded: pads to width-1 and truncates with ellipsis" {
+    const short = try paddedViaSuggestion(alloc, "git", 10);
+    defer alloc.free(short);
+    try testing.expectEqualStrings("git      ", short);
+
+    const long = try paddedViaSuggestion(alloc, "abcdefghijklmnopqrstuvwxyz0123456789", 10);
+    defer alloc.free(long);
+    // 8 cells of text + … = 9 cells
+    try testing.expectEqualStrings("abcdefghi…", long);
+}
+
+fn paddedViaSuggestion(a: std.mem.Allocator, text: []const u8, width: i64) ![]u8 {
+    // padded() is private; reach it through the module's test hook below.
+    return render.paddedForTest(a, text, width);
+}
+
+test "hexToRGB: parses hex and falls back on garbage" {
+    const c1 = render.hexToRGB("#7D56F4");
+    try testing.expectEqual(@as(u8, 125), c1.r);
+    try testing.expectEqual(@as(u8, 86), c1.g);
+    try testing.expectEqual(@as(u8, 244), c1.b);
+    const c2 = render.hexToRGB("#xyz");
+    try testing.expectEqual(@as(u8, 125), c2.r);
+    try testing.expectEqual(@as(u8, 86), c2.g);
+    try testing.expectEqual(@as(u8, 244), c2.b);
+}
+
+test "icons: emoji vs nerd font, fig URL mapping" {
+    const sub = suggestion("status", "", .subcommand);
+    try testing.expectEqualStrings("📦", render.iconFor(sub, false));
+    try testing.expectEqualStrings("\u{f489}", render.iconFor(sub, true));
+
+    const arg = suggestion("file.txt", "", .file);
+    try testing.expectEqualStrings("📄", render.iconFor(arg, false));
+
+    var fig = suggestion("st", "", .subcommand);
+    fig.icon = "fig://icon?type=folder";
+    try testing.expectEqualStrings("📁", render.iconFor(fig, false));
+    // nerd font ignores the fig URL glyph
+    try testing.expectEqualStrings("\u{f489}", render.iconFor(fig, true));
+
+    var unknown_fig = suggestion("x", "", .subcommand);
+    unknown_fig.icon = "fig://icon?type=weird";
+    try testing.expectEqualStrings("📦", render.iconFor(unknown_fig, false));
+
+    var no_query = suggestion("x", "", .subcommand);
+    no_query.icon = "fig://icon";
+    try testing.expectEqualStrings("📦", render.iconFor(no_query, false));
+}
+
+test "wrapDescription: wraps words and caps at 5 lines" {
+    const desc = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen";
+    const lines = try render.wrapDescriptionForTest(alloc, desc, 80);
+    defer {
+        for (lines) |line| alloc.free(line);
+        alloc.free(lines);
+    }
+    try testing.expect(lines.len >= 2);
+    try testing.expect(lines.len <= 5);
+    for (lines) |line| {
+        try testing.expect(line.len <= 28); // width-2 byte budget
+    }
+}
+
+// ---- popup end-to-end against a tracker ----
+
+test "drawPopup: draws, captures underlay, skips identical redraw, clears with repaint" {
+    const tr = try Tracker.create(alloc, 24, 80);
+    defer tr.destroy();
+
+    // Long command wrapping across rows 0-2, cursor parked at the prompt end
+    // (row 0): the popup below covers rows 1-7, two of which hold text —
+    // exactly what Clear must repaint.
+    var long_cmd: [256]u8 = undefined;
+    long_cmd[0] = 'g';
+    long_cmd[1] = 'i';
+    long_cmd[2] = 't';
+    long_cmd[3] = ' ';
+    @memset(long_cmd[4..], 'x');
+    try feedTracker(tr, &.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        long_cmd[0..],
+        "\r\x1b[3A", // home, up 3: cursor mid-line at the top of the command
+    });
+
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+
+    const ranked = [_]spec.Suggestion{
+        suggestion("status", "Show the working tree status", .subcommand),
+        suggestion("commit", "Record changes to the repository", .subcommand),
+        suggestion("push", "Update remote refs", .subcommand),
+    };
+
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try testing.expect(r.popupDrawnForTest());
+    try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[?25l") != null); // CursorHide
+    try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[s") != null); // SCOSave
+    try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[0m│") != null); // box border
+    try testing.expect(std.mem.indexOf(u8, out.items, "status") != null);
+    try testing.expect(std.mem.indexOf(u8, out.items, "Show the working tree status") != null); // desc pane
+
+    // identical signature: no new bytes
+    var out2: std.ArrayList(u8) = .empty;
+    defer out2.deinit(alloc);
+    try r.drawPopup(alloc, &out2, tr, &ranked, 0, null);
+    try testing.expectEqual(@as(usize, 0), out2.items.len);
+
+    // empty suggestions + no hint: Clear repaints the underlay rows
+    var out3: std.ArrayList(u8) = .empty;
+    defer out3.deinit(alloc);
+    try r.drawPopup(alloc, &out3, tr, &.{}, 0, null);
+    try testing.expect(!r.popupDrawnForTest());
+    try testing.expect(std.mem.indexOf(u8, out3.items, "\x1b[2K") != null); // erase line
+    try testing.expect(std.mem.indexOf(u8, out3.items, "xxxxx") != null); // underlay repainted
+}
+
+fn drawItems(cols: u16, n: usize, cursor: isize, out: *std.ArrayList(u8)) !void {
+    const tr = try Tracker.create(alloc, 24, cols);
+    defer tr.destroy();
+    try feedTracker(tr, &.{ "\x1b]6973;PS\x07$ \x1b]6973;PE\x07", "git " });
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    const names = [_][]const u8{ "item0", "item1", "item2", "item3", "item4", "item5", "item6", "item7", "item8", "item9", "item10", "item11" };
+    const descs = [_][]const u8{ "Description of item0", "Description of item1", "Description of item2", "Description of item3", "Description of item4", "Description of item5", "Description of item6", "Description of item7", "Description of item8", "Description of item9", "Description of item10", "Description of item11" };
+    var ranked: [12]spec.Suggestion = undefined;
+    for (0..n) |i| ranked[i] = suggestion(names[i], descs[i], .subcommand);
+    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null);
+}
+
+test "drawPopup: moving past the first page shows the next page" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(100, 12, 6, &out);
+    for ([_][]const u8{ "item5", "item6", "item9" }) |want| {
+        try testing.expect(std.mem.indexOf(u8, out.items, want) != null);
+    }
+    try testing.expect(std.mem.indexOf(u8, out.items, "item4 ") == null);
+    try testing.expect(std.mem.indexOf(u8, out.items, "item10") == null);
+}
+
+test "drawPopup: wide terminal puts the description beside the list" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(100, 3, 0, &out);
+    var rows = std.mem.splitSequence(u8, out.items, "\x1b[1E");
+    _ = rows.next(); // before the move to the first popup row
+    const first = rows.next().?;
+    try testing.expect(std.mem.indexOf(u8, first, "item0") != null);
+    try testing.expect(std.mem.indexOf(u8, first, "Description of item0") != null);
+}
+
+test "drawPopup: narrow terminal stacks the description under the list" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(60, 3, 0, &out);
+    const desc_at = std.mem.indexOf(u8, out.items, "Description of item0").?;
+    try testing.expect(desc_at > std.mem.indexOf(u8, out.items, "item2").?);
+}
+
+test "drawPopup: too-small terminal draws nothing" {
+    const tr = try Tracker.create(alloc, 24, 10); // cols < minPopupWidth
+    defer tr.destroy();
+    try feedTracker(tr, &.{"\x1b]6973;PS\x07$ \x1b]6973;PE\x07"});
+
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try testing.expectEqual(@as(usize, 0), out.items.len);
+    try testing.expect(!r.popupDrawnForTest());
+}
+
+test "drawPopup: ghost mode never draws the box" {
+    const tr = try Tracker.create(alloc, 24, 80);
+    defer tr.destroy();
+    try feedTracker(tr, &.{
+        "\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
+        "git ",
+    });
+    var cfg = render.defaultConfig();
+    cfg.mode = .ghost;
+    var r = render.Renderer.init(cfg);
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try testing.expectEqual(@as(usize, 0), out.items.len);
+    try testing.expect(!r.popupDrawnForTest());
+}
+
+test "clear with nothing drawn writes nothing" {
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try r.clear(alloc, &out);
+    try testing.expectEqual(@as(usize, 0), out.items.len);
+}
+
+test {
+    _ = ansi;
+    _ = tracker_mod;
+    _ = spec;
+}
