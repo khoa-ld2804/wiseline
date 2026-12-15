@@ -81,6 +81,15 @@ zig build -Drelease=true
 zig build test                               # 74/74
 ```
 
+Corpus refresh (build-time Node/npm only; runtime stays Node-free):
+
+```sh
+ZIG=~/.local/lib/zig-0.17.1/zig sh scripts/update-corpus.sh
+# clones withfig/autocomplete at the pinned commit, runs tools/spec-extractor,
+# packs corpus/bundle.bin, rebuilds src/spec/corpus/wisc.bin (and syncs
+# ../wiseline/internal/spec/corpus/wisc.bin)
+```
+
 Requires Zig 0.17.1 (zls 0.17.0 pairs with it). Clean release build on the
 reference box: ~20 s with a warm Zig global cache (~83 s with a fresh cache);
 cached rebuild 0.02 s. See `src/BENCH.md` for the 200-command differential
@@ -106,10 +115,11 @@ vibes.
 ## Credits
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
-(400+ contributors, MIT) via the statically-extracted corpus of
-[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT), with
+(400+ contributors, MIT), extracted directly from its source (`src/*.ts`) by
+`tools/spec-extractor` (`scripts/update-corpus.sh` in wiseline-zig), with
 curated generator patches aligned to Microsoft's bundled specs (e.g. node's
-`mjs`/`js`/`cjs` script extensions).
+`mjs`/`js`/`cjs` script extensions). The extractor is adapted from the
+MIT-licensed inshellisense-rs extractor (notice in `tools/spec-extractor/`).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). Not affiliated with Microsoft, Amazon, or Fig. "IntelliSense" is a
 trademark of Microsoft Corporation.

@@ -1,0 +1,21 @@
+{
+  "name": "wiseline-spec-extractor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Extracts @withfig/autocomplete source specs into JSON for wiseline",
+  "type": "module",
+  "scripts": {
+    "extract": "tsx extract.ts",
+    "check": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "bundle": "tsx bundle.ts"
+  },
+  "dependencies": {
+    "ts-morph": "^28.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}
