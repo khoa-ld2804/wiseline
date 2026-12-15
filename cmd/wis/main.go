@@ -20,7 +20,7 @@ import (
 	"github.com/khoa-ld2804/wiseline/internal/suggest"
 )
 
-const version = "0.1.0-alpha.4"
+const version = "0.1.0-alpha.5"
 
 func usage() string {
 	return strings.TrimSpace(`
