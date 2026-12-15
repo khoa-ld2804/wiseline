@@ -25,13 +25,13 @@ Same corpus, same shell scripts, same flags and config; the installer takes
 
 ## Status
 
-**Alpha 7** (`v0.1.0-alpha.7`) — one repo, two builds; see `docs/STAGES.md`.
+**Alpha 8** (`v0.1.0-alpha.8`) — one repo, two builds; see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
 | Wrapped `bash` / `zsh` / `fish` sessions (Linux/macOS), `pwsh` / `cmd` / Git Bash (Windows) | working (bash e2e-tested; Windows runtime verification in progress) |
 | Ghost text (→ / End / Ctrl-E accept) | working |
-| Popup + description pane, icons, active-row highlight | working |
+| Popup + description pane (left of the list when it can't fit right), spec-defined icons, active-row highlight | working |
 | 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working |
 | Subcommand / option / arg completion, quoting on accept | working |
 | Generators (git branches, cargo, rustup, aws profiles, …), filepaths/folders/history templates | working |
