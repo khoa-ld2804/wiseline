@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/khoa-ld2804/wiseline/internal/spec"
 )
@@ -47,32 +48,9 @@ func hexVal(c byte) int {
 	return 0
 }
 
-// iconEmoji / iconNerd map suggestion types to glyphs. fig:// icon URLs map
-// to the type glyphs when the spec carries no better hint.
-var iconEmoji = map[spec.SuggestionType]string{
-	spec.TypeFile:       "📄",
-	spec.TypeFolder:     "📁",
-	spec.TypeSubcommand: "📦",
-	spec.TypeOption:     "🔗",
-	spec.TypeArg:        "💲",
-	spec.TypeMixin:      "🏝",
-	spec.TypeShortcut:   "🔥",
-	spec.TypeSpecial:    "⭐",
-}
-
-var iconNerd = map[spec.SuggestionType]string{
-	spec.TypeFile:       "",
-	spec.TypeFolder:     "",
-	spec.TypeSubcommand: "",
-	spec.TypeOption:     "",
-	spec.TypeArg:        "",
-	spec.TypeMixin:      "",
-	spec.TypeShortcut:   "",
-	spec.TypeSpecial:    "",
-}
-
-// figTypeIcons: fig://icon?type=<x> URL query -> glyph.
-var figTypeEmoji = map[string]string{
+// Icon slots for spec-defined fig://icon?type=<x> icons, 2 cells each:
+// Nerd Font glyphs are 1 cell wide, so their slot ends in a space.
+var figIconEmoji = map[string]string{
 	"folder":  "📁",
 	"file":    "📄",
 	"option":  "🔗",
@@ -80,23 +58,63 @@ var figTypeEmoji = map[string]string{
 	"string":  "💲",
 }
 
-// IconFor picks the glyph for one suggestion.
+var figIconNerd = map[string]string{
+	"folder":  "\uf07b ",
+	"file":    "\uf016 ",
+	"option":  "\uf0e7 ",
+	"command": "\uf489 ",
+	"string":  "\uf49b ",
+}
+
+// IconFor returns the 2-cell icon slot of one suggestion: the icon its spec
+// sets (an emoji such as the package box on npm packages, or a
+// fig://icon?type= URL), "" when the spec sets none: wis invents no
+// per-type icons. Image URLs and data: icons have no terminal form.
 func IconFor(s spec.Suggestion, nerd bool) string {
-	table := iconEmoji
-	if nerd {
-		table = iconNerd
+	if s.Icon == nil {
+		return ""
 	}
-	if s.Icon != nil {
-		if typ, ok := figIconType(*s.Icon); ok {
-			if g, has := figTypeEmoji[typ]; has && !nerd {
-				return g
-			}
+	icon := *s.Icon
+	if typ, ok := figIconType(icon); ok {
+		if nerd {
+			return figIconNerd[typ]
+		}
+		return figIconEmoji[typ]
+	}
+	if !isGlyph(icon) {
+		return ""
+	}
+	// KEY: text-default emoji (U+1F6E0 hammer and wrench, U+2699 gear) draw
+	// 1 cell or blank without the emoji presentation selector; on the
+	// others it changes nothing.
+	if utf8.RuneCountInString(icon) == 1 {
+		icon += "\uFE0F"
+	}
+	return icon
+}
+
+// isGlyph: a short run of printable non-ASCII runes (an emoji, maybe with
+// selectors or a ZWJ), never a URL, path, data: string or control code.
+func isGlyph(s string) bool {
+	if s == "" || utf8.RuneCountInString(s) > 4 {
+		return false
+	}
+	for _, r := range s {
+		if r < 0xA0 {
+			return false
 		}
 	}
-	if g, ok := table[s.Type]; ok {
-		return g
+	return true
+}
+
+// hasIcons: the icon column shows only when some suggestion has an icon.
+func hasIcons(s []spec.Suggestion, nerd bool) bool {
+	for _, x := range s {
+		if IconFor(x, nerd) != "" {
+			return true
+		}
 	}
-	return table[spec.TypeArg]
+	return false
 }
 
 func figIconType(icon string) (string, bool) {

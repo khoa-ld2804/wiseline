@@ -248,7 +248,16 @@ pub const Renderer = struct {
         // KEY: horizontal padding keeps the box at the cursor column (where the
         // user is typing), clamped so the box never overflows the right edge —
         // upstream emits this as repeated cursor-right before every row.
-        const padding = clampInt(@intCast(st.cursor_col), 0, @max(cols_i - box_cells, 0));
+        const max_padding = @max(cols_i - box_cells, 0);
+        const cursor_col: i64 = @intCast(st.cursor_col);
+        // KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
+        // the cursor, the description goes right of it when both fit, else on
+        // its left (a prompt-width cursor in a ~100-column window: left).
+        const swap = side and cursor_col > max_padding;
+        const padding = if (!side)
+            clampInt(cursor_col, 0, max_padding)
+        else
+            @min(if (swap) @max(cursor_col - desc_cells, 0) else cursor_col, max_padding);
 
         // KEY: page through the FULL list (paging inside the already-cut first
         // page showed nothing once the selection moved past it).
@@ -256,6 +265,8 @@ pub const Renderer = struct {
         const page: usize = @intCast(@max(pageOf(cursor, @intCast(per)), 0));
         const start = @min(page * per, suggestions.len);
         const visible = suggestions[start..@min(start + per, suggestions.len)];
+        // Over the full list, so names don't shift while paging.
+        const icons = hasIcons(suggestions, r.cfg.use_nerd_font);
 
         const desc_lines: []const []const u8 = if (desc.len != 0) try wrapDescription(alloc, desc, cols) else &.{};
         defer if (desc.len != 0) {
@@ -265,14 +276,22 @@ pub const Renderer = struct {
         var row_idx: i64 = 0;
         if (side) {
             for (0..@max(visible.len, @min(desc_lines.len, per))) |i| {
-                const left = if (i < visible.len)
-                    try suggestionRow(alloc, visible[i], @as(isize, @intCast(start + i)) == cursor, cols, r.cfg)
+                const list = if (i < visible.len)
+                    try suggestionRow(alloc, visible[i], @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg)
                 else
-                    try std.fmt.allocPrint(alloc, "\x1b[{d}C", .{list_cells}); // list ended; pane continues
-                defer alloc.free(left);
-                const right = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i]) else try alloc.dupe(u8, "");
-                defer alloc.free(right);
-                const row_str = try std.mem.concat(alloc, u8, &.{ left, right });
+                    try alloc.dupe(u8, "");
+                defer alloc.free(list);
+                const pane = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i]) else try alloc.dupe(u8, "");
+                defer alloc.free(pane);
+                const left = if (swap) pane else list;
+                const right = if (swap) list else pane;
+                // That panel ended: skip its column so the other stays aligned.
+                const skip = if (left.len == 0)
+                    try std.fmt.allocPrint(alloc, "\x1b[{d}C", .{if (swap) desc_cells else list_cells})
+                else
+                    try alloc.dupe(u8, "");
+                defer alloc.free(skip);
+                const row_str = try std.mem.concat(alloc, u8, &.{ skip, left, right });
                 defer alloc.free(row_str);
                 r.popup_rows += 1;
                 try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
@@ -280,7 +299,7 @@ pub const Renderer = struct {
             }
         } else {
             for (visible, 0..) |s, i| {
-                const row_str = try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, r.cfg);
+                const row_str = try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg);
                 defer alloc.free(row_str);
                 r.popup_rows += 1;
                 try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
@@ -382,18 +401,29 @@ fn coveredRows(cursor_row: i64, draw_rows: i64, gap: i64, above: bool) struct { 
 
 // ---- row rendering ----
 
-fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize, cfg: Config) Allocator.Error![]u8 {
+fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize, icons: bool, cfg: Config) Allocator.Error![]u8 {
     const width: i64 = @min(suggestion_width, @as(i64, @intCast(cols)));
-    const icon = iconFor(s, cfg.use_nerd_font);
     var label = s.name;
     if (s.display_name) |dn| {
         if (dn.len != 0) {
             label = dn;
         }
     }
-    const text = try std.mem.concat(alloc, u8, &.{ icon, " ", label });
-    defer alloc.free(text);
-    const padded_text = try padded(alloc, text, width);
+    const padded_text = if (icons) blk: {
+        // KEY: a fixed 3-cell lead (2-cell slot + space), whatever the width
+        // table makes of the glyph, so names line up with and without an icon.
+        const icon = iconFor(s, cfg.use_nerd_font);
+        const slot = if (icon.len == 0) "  " else icon;
+        // KEY: text-default emoji (U+1F6E0 hammer and wrench, U+2699 gear)
+        // draw 1 cell or blank without the emoji presentation selector; on
+        // the others it changes nothing.
+        const from_spec = icon.len != 0 and !std.mem.startsWith(u8, s.icon.?, "fig://");
+        const one_cp = (std.unicode.utf8CountCodepoints(icon) catch 0) == 1;
+        const vs16 = if (from_spec and one_cp) "\u{FE0F}" else "";
+        const name = try padded(alloc, label, width - 3);
+        defer alloc.free(name);
+        break :blk try std.mem.concat(alloc, u8, &.{ slot, vs16, " ", name });
+    } else try padded(alloc, label, width);
     defer alloc.free(padded_text);
     if (active) {
         const pfx = try activePrefix(alloc, cfg);
@@ -583,8 +613,6 @@ pub fn wrapDescriptionForTest(alloc: Allocator, desc: []const u8, cols: usize) A
     return wrapDescription(alloc, desc, cols);
 }
 
-
-
 // ---- icons (icons.go) ----
 
 fn hashOf(s: []const u8) u64 {
@@ -624,57 +652,50 @@ fn hexVal(c: u8) u32 {
 
 /// iconEmoji / iconNerd map suggestion types to glyphs. fig:// icon URLs map
 /// to the type glyphs when the spec carries no better hint.
-fn iconEmoji(t: spec.SuggestionType) []const u8 {
-    return switch (t) {
-        .file => "📄", // U+1F4C4
-        .folder => "📁", // U+1F4C1
-        .subcommand => "📦", // U+1F4E6
-        .option => "🔗", // U+1F517
-        .arg => "💲", // U+1F4B2
-        .mixin => "🏝", // U+1F3DD
-        .shortcut => "🔥", // U+1F525
-        .special => "⭐", // U+2B50
+/// Icon slots for spec-defined fig://icon?type=<x> icons, 2 cells each:
+/// Nerd Font glyphs are 1 cell wide, so their slot ends in a space.
+fn figIcon(typ: []const u8, nerd: bool) []const u8 {
+    const table = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ "folder", "\u{1F4C1}", "\u{f07b} " },
+        .{ "file", "\u{1F4C4}", "\u{f016} " },
+        .{ "option", "\u{1F517}", "\u{f0e7} " },
+        .{ "command", "\u{1F4E6}", "\u{f489} " },
+        .{ "string", "\u{1F4B2}", "\u{f49b} " },
     };
+    for (table) |e| {
+        if (std.mem.eql(u8, typ, e[0])) return if (nerd) e[2] else e[1];
+    }
+    return "";
 }
 
-fn iconNerd(t: spec.SuggestionType) []const u8 {
-    return switch (t) {
-        .file => "\u{f016}",
-        .folder => "\u{f07b}",
-        .subcommand => "\u{f489}",
-        .option => "\u{f0e7}",
-        .arg => "\u{f49b}",
-        .mixin => "\u{f471}",
-        .shortcut => "\u{f0e7}",
-        .special => "\u{f490}",
-    };
-}
-
-/// figTypeIcons: fig://icon?type=<x> URL query -> glyph.
-fn figTypeEmoji(typ: []const u8) ?[]const u8 {
-    if (std.mem.eql(u8, typ, "folder")) return "📁";
-    if (std.mem.eql(u8, typ, "file")) return "📄";
-    if (std.mem.eql(u8, typ, "option")) return "🔗";
-    if (std.mem.eql(u8, typ, "command")) return "📦";
-    if (std.mem.eql(u8, typ, "string")) return "💲";
-    return null;
-}
-
-/// IconFor picks the glyph for one suggestion.
+/// iconFor returns the icon one suggestion's spec sets (an emoji, or a
+/// fig://icon?type= URL as a 2-cell slot), "" when it sets none: wis invents
+/// no per-type icons. Image URLs and data: icons have no terminal form.
 pub fn iconFor(s: spec.Suggestion, nerd: bool) []const u8 {
-    if (s.icon) |icon| {
-        if (figIconType(icon)) |typ| {
-            if (!nerd) {
-                if (figTypeEmoji(typ)) |g| {
-                    return g;
-                }
-            }
-        }
+    const icon = s.icon orelse return "";
+    if (figIconType(icon)) |typ| return figIcon(typ, nerd);
+    return if (isGlyph(icon)) icon else "";
+}
+
+/// isGlyph: a short run of printable non-ASCII codepoints (an emoji, maybe
+/// with selectors or a ZWJ), never a URL, path, data: string or control code.
+fn isGlyph(s: []const u8) bool {
+    const view = std.unicode.Utf8View.init(s) catch return false;
+    var it = view.iterator();
+    var n: usize = 0;
+    while (it.nextCodepoint()) |cp| {
+        if (cp < 0xA0) return false;
+        n += 1;
     }
-    if (nerd) {
-        return iconNerd(s.suggestion_type);
+    return n > 0 and n <= 4;
+}
+
+/// hasIcons: the icon column shows only when some suggestion has an icon.
+fn hasIcons(suggestions: []const spec.Suggestion, nerd: bool) bool {
+    for (suggestions) |s| {
+        if (iconFor(s, nerd).len != 0) return true;
     }
-    return iconEmoji(s.suggestion_type);
+    return false;
 }
 
 fn figIconType(icon: []const u8) ?[]const u8 {

@@ -134,27 +134,19 @@ test "hexToRGB: parses hex and falls back on garbage" {
     try testing.expectEqual(@as(u8, 244), c2.b);
 }
 
-test "icons: emoji vs nerd font, fig URL mapping" {
-    const sub = suggestion("status", "", .subcommand);
-    try testing.expectEqualStrings("📦", render.iconFor(sub, false));
-    try testing.expectEqualStrings("\u{f489}", render.iconFor(sub, true));
-
-    const arg = suggestion("file.txt", "", .file);
-    try testing.expectEqualStrings("📄", render.iconFor(arg, false));
-
-    var fig = suggestion("st", "", .subcommand);
-    fig.icon = "fig://icon?type=folder";
-    try testing.expectEqualStrings("📁", render.iconFor(fig, false));
-    // nerd font ignores the fig URL glyph
-    try testing.expectEqualStrings("\u{f489}", render.iconFor(fig, true));
-
-    var unknown_fig = suggestion("x", "", .subcommand);
-    unknown_fig.icon = "fig://icon?type=weird";
-    try testing.expectEqualStrings("📦", render.iconFor(unknown_fig, false));
-
-    var no_query = suggestion("x", "", .subcommand);
-    no_query.icon = "fig://icon";
-    try testing.expectEqualStrings("📦", render.iconFor(no_query, false));
+test "icons: only icons the spec sets" {
+    var s = suggestion("status", "", .subcommand);
+    try testing.expectEqualStrings("", render.iconFor(s, false));
+    try testing.expectEqualStrings("", render.iconFor(s, true));
+    s.icon = "\u{1F4E6}";
+    try testing.expectEqualStrings("\u{1F4E6}", render.iconFor(s, false));
+    s.icon = "fig://icon?type=folder";
+    try testing.expectEqualStrings("\u{1F4C1}", render.iconFor(s, false));
+    try testing.expectEqualStrings("\u{f07b} ", render.iconFor(s, true));
+    for ([_][]const u8{ "fig://icon?type=weird", "fig://icon", "fig://template?badge=\u{1F527}", "https://example.com/favicon.svg", "data:image/png;base64,iVBOR", "\u{9b}2J" }) |bad| {
+        s.icon = bad;
+        try testing.expectEqualStrings("", render.iconFor(s, false));
+    }
 }
 
 test "wrapDescription: wraps words and caps at 5 lines" {
@@ -227,15 +219,23 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
 }
 
 fn drawItems(cols: u16, n: usize, cursor: isize, out: *std.ArrayList(u8)) !void {
+    try drawItemsAt(cols, "$ ", n, cursor, null, out);
+}
+
+/// icon1: the spec icon of item1, if any.
+fn drawItemsAt(cols: u16, prompt: []const u8, n: usize, cursor: isize, icon1: ?[]const u8, out: *std.ArrayList(u8)) !void {
     const tr = try Tracker.create(alloc, 24, cols);
     defer tr.destroy();
-    try feedTracker(tr, &.{ "\x1b]6973;PS\x07$ \x1b]6973;PE\x07", "git " });
+    const ps = try std.mem.concat(alloc, u8, &.{ "\x1b]6973;PS\x07", prompt, "\x1b]6973;PE\x07" });
+    defer alloc.free(ps);
+    try feedTracker(tr, &.{ ps, "git " });
     var r = render.Renderer.init(render.defaultConfig());
     defer r.deinit(alloc);
     const names = [_][]const u8{ "item0", "item1", "item2", "item3", "item4", "item5", "item6", "item7", "item8", "item9", "item10", "item11" };
     const descs = [_][]const u8{ "Description of item0", "Description of item1", "Description of item2", "Description of item3", "Description of item4", "Description of item5", "Description of item6", "Description of item7", "Description of item8", "Description of item9", "Description of item10", "Description of item11" };
     var ranked: [12]spec.Suggestion = undefined;
     for (0..n) |i| ranked[i] = suggestion(names[i], descs[i], .subcommand);
+    if (n > 1) ranked[1].icon = icon1;
     try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null);
 }
 
@@ -250,15 +250,34 @@ test "drawPopup: moving past the first page shows the next page" {
     try testing.expect(std.mem.indexOf(u8, out.items, "item10") == null);
 }
 
-test "drawPopup: wide terminal puts the description beside the list" {
+/// The first popup row ([0] is the move down to it).
+fn firstRow(out: []const u8) []const u8 {
+    var rows = std.mem.splitSequence(u8, out, "\x1b[1E");
+    _ = rows.next();
+    return rows.next().?;
+}
+
+test "drawPopup: room right of the cursor puts the description right of the list" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     try drawItems(100, 3, 0, &out);
-    var rows = std.mem.splitSequence(u8, out.items, "\x1b[1E");
-    _ = rows.next(); // before the move to the first popup row
-    const first = rows.next().?;
-    try testing.expect(std.mem.indexOf(u8, first, "item0") != null);
-    try testing.expect(std.mem.indexOf(u8, first, "Description of item0") != null);
+    const first = firstRow(out.items);
+    const l = std.mem.indexOf(u8, first, "item0").?;
+    const d = std.mem.indexOf(u8, first, "Description of item0").?;
+    try testing.expect(l < d);
+}
+
+// inshellisense's rule: no room right of the cursor (a PowerShell prompt in
+// a 93-column window, like the reported one) puts the description LEFT of
+// the list, which stays next to the cursor.
+test "drawPopup: no room right of the cursor puts the description left" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItemsAt(93, "PS C:\\Users\\82427> ", 3, 0, null, &out);
+    const first = firstRow(out.items);
+    const l = std.mem.indexOf(u8, first, "item0").?;
+    const d = std.mem.indexOf(u8, first, "Description of item0").?;
+    try testing.expect(d < l);
 }
 
 test "drawPopup: narrow terminal stacks the description under the list" {
@@ -316,4 +335,18 @@ test {
     _ = ansi;
     _ = tracker_mod;
     _ = spec;
+}
+
+// No suggestion with an icon: no icon column at all. Some: rows without one
+// get a blank slot so the names stay aligned.
+test "drawPopup: icon column only when some suggestion has an icon" {
+    var plain: std.ArrayList(u8) = .empty;
+    defer plain.deinit(alloc);
+    try drawItems(100, 3, 0, &plain);
+    try testing.expect(std.mem.indexOf(u8, plain.items, "  item0") == null);
+    var mixed: std.ArrayList(u8) = .empty;
+    defer mixed.deinit(alloc);
+    try drawItemsAt(100, "$ ", 3, 0, "\u{1F4E6}", &mixed);
+    try testing.expect(std.mem.indexOf(u8, mixed.items, "   item0") != null);
+    try testing.expect(std.mem.indexOf(u8, mixed.items, "\u{1F4E6}\u{FE0F} item1") != null);
 }

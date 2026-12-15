@@ -225,12 +225,27 @@ func (r *Renderer) DrawPopup(
 	// user is typing), clamped so the box never overflows the right edge —
 	// upstream emits this as repeated cursor-right before every row.
 	padding := clampInt(st.CursorCol, 0, maxInt(cols-boxCells, 0))
+	// KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
+	// the cursor, the description goes right of it when both fit, else on
+	// its left (a prompt-width cursor in a ~100-column window: left).
+	swap := false
+	if side {
+		maxPadding := maxInt(cols-boxCells, 0)
+		swap = st.CursorCol > maxPadding
+		p := st.CursorCol
+		if swap {
+			p = maxInt(p-descCells, 0)
+		}
+		padding = min(p, maxPadding)
+	}
 
 	// KEY: page through the FULL list (paging inside the already-cut first
 	// page showed nothing once the selection moved past it).
 	per := maxVisible(drawRows)
 	start := min(pageOf(cursor, per)*per, len(suggestions))
 	visible := suggestions[start:min(start+per, len(suggestions))]
+	// Over the full list, so names don't shift while paging.
+	icons := hasIcons(suggestions, r.cfg.UseNerdFont)
 
 	var descLines []string
 	if desc != "" {
@@ -239,15 +254,21 @@ func (r *Renderer) DrawPopup(
 	rowIdx := 0
 	if side {
 		for i := range max(len(visible), min(len(descLines), per)) {
-			var row string
+			list, pane := "", ""
 			if i < len(visible) {
-				row = suggestionRow(visible[i], start+i == cursor, cols, r.cfg)
-			} else {
-				row = sprintf("\x1b[%dC", listCells) // list ended; pane continues
+				list = suggestionRow(visible[i], start+i == cursor, cols, icons, r.cfg)
 			}
 			if i < len(descLines) {
-				row += borderRow(padded(descLines[i], descriptionWidth), descriptionWidth)
+				pane = borderRow(padded(descLines[i], descriptionWidth), descriptionWidth)
 			}
+			left, right, leftCells := list, pane, listCells
+			if swap {
+				left, right, leftCells = pane, list, descCells
+			}
+			if left == "" {
+				left = sprintf("\x1b[%dC", leftCells) // that panel ended; skip its column
+			}
+			row := left + right
 			r.popupRows++
 			r.emitPopupRow(out, row, rowIdx, drawRows, padding)
 			rowIdx++
@@ -255,7 +276,7 @@ func (r *Renderer) DrawPopup(
 	} else {
 		for i, s := range visible {
 			r.popupRows++
-			r.emitPopupRow(out, suggestionRow(s, start+i == cursor, cols, r.cfg), rowIdx, drawRows, padding)
+			r.emitPopupRow(out, suggestionRow(s, start+i == cursor, cols, icons, r.cfg), rowIdx, drawRows, padding)
 			rowIdx++
 		}
 		// description stacked under the suggestion box
@@ -327,19 +348,26 @@ var (
 	descStyle   = rowStyle{"", ""}
 )
 
-func suggestionRow(s spec.Suggestion, active bool, cols int, cfg Config) string {
+func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Config) string {
 	width := min(suggestionWidth, cols)
-	icon := IconFor(s, cfg.UseNerdFont)
 	label := s.Name
 	if s.DisplayName != nil && *s.DisplayName != "" {
 		label = *s.DisplayName
 	}
-	text := icon + " " + label
+	text := padded(label, width)
+	if icons {
+		// KEY: a fixed 3-cell lead (2-cell slot + space), whatever runewidth
+		// makes of the glyph, so names line up with and without an icon.
+		slot := IconFor(s, cfg.UseNerdFont)
+		if slot == "" {
+			slot = "  "
+		}
+		text = slot + " " + padded(label, width-3)
+	}
 	if active {
-		text = padded(text, width)
 		return borderRow(activePrefix(cfg)+text+term.Reset+"\x1b[49m", width)
 	}
-	return borderRow(padded(text, width), width)
+	return borderRow(text, width)
 }
 
 func borderedRow(text string, style rowStyle, cols int) string {
