@@ -281,15 +281,21 @@ fn buildEnvBlock(
     var block: std.ArrayList(u16) = .empty;
     errdefer block.deinit(allocator);
 
+    // KEY: a `[:0]u16` slice's len EXCLUDES its sentinel, so appendSlice
+    // copies the text only — each entry's NUL separator is appended
+    // explicitly. Without it every inherited variable fused into one giant
+    // value (the first one's), and the shell lost PATH and everything else.
     for (env) |entry| {
         const entry16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, entry);
         defer allocator.free(entry16);
-        try block.appendSlice(allocator, entry16); // includes the NUL
+        try block.appendSlice(allocator, entry16);
+        try block.append(allocator, 0);
     }
     if (need_prompt) {
         const entry16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, cmd_prompt_env_entry);
         defer allocator.free(entry16);
         try block.appendSlice(allocator, entry16);
+        try block.append(allocator, 0);
     }
     try block.append(allocator, 0); // final NUL of the double-NUL terminator
     return try block.toOwnedSliceSentinel(allocator, 0);
@@ -557,6 +563,14 @@ pub fn getLocalAppData(allocator: std.mem.Allocator) ?[]u8 {
     return null;
 }
 
+test "env block: each entry NUL-terminated, block ends in a double NUL" {
+    const a = std.testing.allocator;
+    const block = (try buildEnvBlock(a, .bash, &.{ "A=1", "B=2" })).?;
+    defer a.free(block);
+    const want = [_]u16{ 'A', '=', '1', 0, 'B', '=', '2', 0, 0 };
+    try std.testing.expectEqualSlices(u16, &want, block);
+}
+
 test "cmd PROMPT marker composition" {
     // PS, CWDRAW;$P, plain $P$G, PE — each OSC terminated with ST ($E\).
     try std.testing.expectEqualStrings(
@@ -632,6 +646,10 @@ pub fn getEnvBuf(name: []const u8, out_buf: []u8) ?[]const u8 {
         const entry = env[i..end];
         if (entry.len > name_len and windows.eqlIgnoreCaseWtf16(entry[0..name_len], name16) and entry[name_len] == '=') {
             const value = entry[name_len + 1 ..];
+            // KEY: utf16LeToUtf8 does not bounds-check `out_buf` (release
+            // builds write past it, safe builds panic), so the size is
+            // checked first — that is what makes "null when too small" true.
+            if (std.unicode.calcWtf8Len(value) > out_buf.len) return null;
             const need = std.unicode.utf16LeToUtf8(out_buf, value) catch return null;
             return out_buf[0..need];
         }

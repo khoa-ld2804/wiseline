@@ -562,7 +562,9 @@ pub const Session = struct {
         if (envVal("WIS_DUMP_BYTES")) |path| {
             if (path.len > 0) dumpBytes(path, chunk);
         }
-        const scan = s.scanner.scanOrdered(chunk) catch return;
+        const stripped = stripWin32InputMode(s.alloc, chunk) catch null;
+        defer if (stripped) |b| s.alloc.free(b);
+        const scan = s.scanner.scanOrdered(stripped orelse chunk) catch return;
         const clean = scan.bytes;
         const events = scan.events;
         if (clean.len > 0) {
@@ -1308,6 +1310,14 @@ fn engineBuilder(s: *Session) void {
 fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
     const scripts = scriptsDir(s.alloc);
     var bin = lookPath(s.alloc, shellName(s.shell));
+    if (bin != null and builtin.os.tag == .windows and s.shell == .bash and isWslLauncher(bin.?)) {
+        // System32\bash.exe and the WindowsApps alias start WSL, not Git
+        // Bash. A stock PATH lists System32 before Git, so `wis start
+        // --shell bash` launched outside Git Bash (Windows Terminal, cmd,
+        // PowerShell) started WSL. Fall through to the Git candidates below
+        // (the Go port's isWSLLauncher).
+        bin = null;
+    }
     if (bin == null and builtin.os.tag == .windows) {
         // Git Bash and PowerShell often live off-PATH; try the usual
         // suspects before giving up.
@@ -1853,18 +1863,41 @@ fn wakeFdWrite(fd: c_int) void {
     _ = c.write(fd, &b, 1);
 }
 
+/// Drops win32-input-mode requests (DECSET/DECRST 9001) from shell output;
+/// null when the chunk has none (the caller keeps the original slice).
+///
+/// KEY (Windows): the ConPTY hosting the shell requests win32-input-mode at
+/// startup. Forwarded to the user's console, that request switches the
+/// console to reporting every key as `ESC [ Vk;Sc;Uc;Kd;Cs;Rc _`, so Tab
+/// reaches wis as `ESC[9;15;9;1;0;1_` instead of `\t` and the
+/// accept/next/previous bindings never match. ConPTY accepts plain VT input
+/// just as well, so the request is not forwarded. A sequence split across
+/// two reads would slip through; ConPTY emits it once, at startup.
+fn stripWin32InputMode(alloc: Allocator, chunk: []const u8) !?[]u8 {
+    if (std.mem.indexOf(u8, chunk, "\x1b[?9001") == null) return null;
+    const once = try std.mem.replaceOwned(u8, alloc, chunk, "\x1b[?9001h", "");
+    defer alloc.free(once);
+    return try std.mem.replaceOwned(u8, alloc, once, "\x1b[?9001l", "");
+}
+
 fn envVal(name: []const u8) ?[]const u8 {
     if (builtin.os.tag == .windows) {
         // PEB environment via a rotating pool: callers may hold two
         // results at once (spawnChild's HOME + ZDOTDIR); the pool keeps
         // recent values independent like the posix environ block does.
+        // KEY: the slots are heap copies sized to the value. Fixed 512-byte
+        // slots overflowed on any real Windows PATH (2-4 KB): release builds
+        // silently corrupted neighbouring statics until `wis start`
+        // segfaulted (exit 139 at ~4 KB), safe builds panicked.
         const S = struct {
-            var bufs: [4][512]u8 = undefined;
+            var slots: [4]?[]u8 = .{ null, null, null, null };
             var next: usize = 0;
         };
-        const buf = &S.bufs[S.next];
-        S.next = (S.next + 1) % S.bufs.len;
-        return win_impl.getEnvBuf(name, buf);
+        const slot = &S.slots[S.next];
+        S.next = (S.next + 1) % S.slots.len;
+        if (slot.*) |old| std.heap.c_allocator.free(old);
+        slot.* = win_impl.getEnvAlloc(std.heap.c_allocator, name) catch null;
+        return slot.*;
     }
     var nbuf: [64]u8 = undefined;
     if (name.len >= nbuf.len) return null;
@@ -1958,6 +1991,15 @@ fn dumpBytes(path: []const u8, chunk: []const u8) void {
     if (fd < 0) return;
     _ = c.write(fd, line_buf[0..off].ptr, off);
     _ = c.close(fd);
+}
+
+/// True for the WSL launchers that a bare `bash` resolves to on Windows.
+fn isWslLauncher(path: []const u8) bool {
+    var buf: [1024]u8 = undefined;
+    if (path.len > buf.len) return false;
+    const p = std.ascii.lowerString(&buf, path);
+    return std.mem.indexOf(u8, p, "\\windows\\system32\\") != null or
+        std.mem.indexOf(u8, p, "\\windowsapps\\") != null;
 }
 
 fn lookPath(alloc: Allocator, name: []const u8) ?[]const u8 {

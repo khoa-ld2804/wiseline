@@ -35,6 +35,12 @@ pub const Registry = struct {
     /// parsed specs cached here; blobs decode into this arena.
     parsed_arena: std.heap.ArenaAllocator,
     parsed: std.StringHashMapUnmanaged(*model.Subcommand),
+    /// KEY: guards getSpec's lazy decode. Completion workers overlap (the
+    /// next keystroke's worker starts before the previous one is joined)
+    /// and the engine builder warms specs on its own thread; unguarded, two
+    /// decodes at once share `scratch`, the arena and `parsed`. Yield-spin
+    /// like session.zig's Spin — 0.17 has no blocking std.Thread.Mutex.
+    lock: std.atomic.Value(bool) = .init(false),
 
     pub fn init(gpa: std.mem.Allocator) !Registry {
         var r = Registry{
@@ -123,9 +129,16 @@ pub const Registry = struct {
         return std.mem.order(u8, a, b) == .lt;
     }
 
+    /// KEY: returns the registry-owned (corpus) key, never `name` itself.
+    /// getSpec caches parsed specs under this key, and in a live session
+    /// `name` is a token in the completion worker's arena, freed once the
+    /// request is answered. A cached key pointing there dangles: the next
+    /// insert rehashes freed bytes, which froze `aws --profile ` /
+    /// `git checkout ` at 100% CPU (release) or panicked in HashMap.grow
+    /// (safe builds). One-shot `wis complete` never noticed.
     fn primaryOf(r: *Registry, name: []const u8) ?[]const u8 {
-        if (r.entries.get(name)) |e| {
-            if (e.is_primary != 0) return name;
+        if (r.entries.getEntry(name)) |kv| {
+            if (kv.value_ptr.is_primary != 0) return kv.key_ptr.*;
             return r.alias_of.get(name);
         }
         return null;
@@ -154,6 +167,8 @@ pub const Registry = struct {
     /// blob on first lookup and caching the result.
     pub fn getSpec(r: *Registry, allocator: std.mem.Allocator, name: []const u8) ?*model.Subcommand {
         _ = allocator; // cached specs live in the registry's arena
+        while (r.lock.swap(true, .acquire)) std.Thread.yield() catch {};
+        defer r.lock.store(false, .release);
         const primary = r.primaryOf(name) orelse return null;
         if (r.parsed.get(primary)) |s| return s;
         const e = r.entries.get(primary).?;
