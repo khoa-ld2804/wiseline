@@ -125,20 +125,27 @@ The **wiseline-zig** column is the Zig 0.17 port of this architecture
 
 | Metric | wiseline (Go) | wiseline-zig | inshellisense (Node) | inshellisense-rs |
 |---|---|---|---|---|
-| `complete 'git ch'` one-shot | **5.7 ms med, 6.3 MB peak** (WISC corpus) | **3.6 ms med, 3.9 MB peak** (WISC, ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
-| `--version` startup | 0.85 ms | **0.11 ms** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
-| Live wrapped session | ~20 MB steady (engine in background) | port in progress (tracker/renderer/session) | ~75 MB | ~21 MB peak |
-| Binary | 11.6 MB (WISC corpus embedded, stripped) | 10.3 MB | — | 6.2 MB |
+| `complete 'git ch'` one-shot | **3.4 ms med, 6.1 MB peak** (WISC corpus) | **1.8 ms med, 2.6 MB peak** (WISC, ReleaseFast) | ~624 ms, ~75 MB | ~20 ms, ~22 MB |
+| `--version` startup | 0.86 ms | **0.12 ms** | ~103 ms, ~69 MB | ~1.5 ms, ~2.6 MB |
+| Live wrapped session (`start --shell bash`) | ~10–12 MB RSS, prompt in 0.08 s, keystroke→ghost ~2 ms | **~3–4 MB RSS**, prompt in 0.08 s, keystroke→ghost ~9 ms | ~75 MB | ~21 MB peak |
+| Binary | 11.6 MB (WISC corpus embedded, stripped) | 14.6 MB | — | 6.2 MB |
 | Keystroke → render | deterministic, no GC pauses under load | deterministic | V8 GC jitter | < 1 ms |
 
-Both repos now ship the same WISC corpus (one zlib blob per spec +
-binary records — see `docs/BENCH.md` here and
-`../wiseline-zig/src/BENCH.md`): decompressing exactly the spec a
-query needs killed the 8 MiB zstd-frame window that used to dominate
-both runtimes (23.9/22.2 ms before). Same interleaved batch, Zig
-leads on time and RSS; per-spec decode cost is identical in both
-languages — the only measurable gap left is the Go runtime's own
-baseline.
+Both repos ship the same WISC corpus (one zlib blob per spec + binary
+records — see `docs/BENCH.md` here and `../wiseline-zig/src/BENCH.md`):
+decompressing exactly the spec a query needs killed the 8 MiB
+zstd-frame window that used to dominate both runtimes (23.9/22.2 ms
+before). Figures above: idle machine, median of 21 interleaved cold
+runs (2026-12-15); a busy-machine batch earlier the same day read
+5.7 vs 3.6 ms — the ratio holds, the absolute numbers scale with
+load. Per-spec decode cost is identical in both languages; the only
+measurable gap left is the Go runtime's own baseline (~0.9 ms
+startup, ~3.5 MB floor).
+
+Live session memory measured via `/proc/<pid>/status` (VmRSS) of the
+wrapper process with bash running inside: steady RSS after the
+engine settles, and after opening an `aws` popup (~400 service
+suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 
 ## Credits
 
