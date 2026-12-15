@@ -1,5 +1,5 @@
 // Combine the extractor's embed/ + extras/ JSON files into one
-// key -> spec JSON object for bundle.ts.
+// key -> spec JSON object for the Zig corpus-compiler.
 // Usage: node combine.mjs <extracted-dir> <out-bundle.json>
 import fs from "node:fs";
 import path from "node:path";

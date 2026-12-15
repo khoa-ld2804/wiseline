@@ -1,0 +1,6169 @@
+{
+ "tool": "kubectl",
+ "source": "cobra __complete",
+ "crawled": "2026-12-15",
+ "defs": [
+  {
+   "names": [
+    "--as"
+   ],
+   "description": "Username to impersonate for the operation. User could be a regular user or a service account in a namespace.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--as-group"
+   ],
+   "description": "Group to impersonate for the operation, this flag can be repeated to specify multiple groups.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--as-uid"
+   ],
+   "description": "UID to impersonate for the operation.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--as-user-extra"
+   ],
+   "description": "User extras to impersonate for the operation, this flag can be repeated to specify multiple values for the same key.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cache-dir"
+   ],
+   "description": "Default cache directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--certificate-authority"
+   ],
+   "description": "Path to a cert file for the certificate authority",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--client-certificate"
+   ],
+   "description": "Path to a client certificate file for TLS",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--client-key"
+   ],
+   "description": "Path to a client key file for TLS",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cluster"
+   ],
+   "description": "The name of the kubeconfig cluster to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--context"
+   ],
+   "description": "The name of the kubeconfig context to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--disable-compression"
+   ],
+   "description": "If true, opt-out of response compression for all requests to the server",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-h",
+    "--help"
+   ],
+   "description": "help for kubectl",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--insecure-skip-tls-verify"
+   ],
+   "description": "If true, the server's certificate will not be checked for validity. This will make your HTTPS connections insecure",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--kubeconfig"
+   ],
+   "description": "Path to the kubeconfig file to use for CLI requests.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--kuberc"
+   ],
+   "description": "Path to the kuberc file to use for preferences. This can be disabled by exporting KUBECTL_KUBERC=false feature gate or turning off the feature KUBERC=off.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--log-flush-frequency"
+   ],
+   "description": "Maximum number of seconds between log flushes",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--match-server-version"
+   ],
+   "description": "Require server version to match client version",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-n",
+    "--namespace"
+   ],
+   "description": "If present, the namespace scope for this CLI request",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--password"
+   ],
+   "description": "Password for basic authentication to the API server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--profile"
+   ],
+   "description": "Name of profile to capture. One of (none|cpu|heap|goroutine|threadcreate|block|mutex|trace)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--profile-output"
+   ],
+   "description": "Name of the file to write the profile to",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--request-timeout"
+   ],
+   "description": "The length of time to wait before giving up on a single server request. Non-zero values should contain a corresponding time unit (e.g. 1s, 2m, 3h). A value of zero means don't timeout requests.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-s",
+    "--server"
+   ],
+   "description": "The address and port of the Kubernetes API server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tls-server-name"
+   ],
+   "description": "Server name to use for server certificate validation. If it is not provided, the hostname used to contact the server is used",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--token"
+   ],
+   "description": "Bearer token for authentication to the API server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--user"
+   ],
+   "description": "The name of the kubeconfig user to use",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--username"
+   ],
+   "description": "Username for basic authentication to the API server",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-v",
+    "--v"
+   ],
+   "description": "number for the log level verbosity",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--vmodule"
+   ],
+   "description": "comma-separated list of pattern=N settings for file-filtered logging (only works for the default text log format)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--warnings-as-errors"
+   ],
+   "description": "Treat warnings received from the server as errors and exit with a non-zero exit code",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--all"
+   ],
+   "description": "Select all resources, in the namespace of the specified resource types.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-A",
+    "--all-namespaces"
+   ],
+   "description": "If true, check the specified action in all namespaces.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--allow-missing-template-keys"
+   ],
+   "description": "If true, ignore any errors in templates when a field or map key is missing in the template. Only applies to golang and jsonpath output formats.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--dry-run"
+   ],
+   "description": "Must be \"none\", \"server\", or \"client\". If client strategy, only print the object that would be sent, without sending it. If server strategy, submit server-side request without persisting the resource.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--field-manager"
+   ],
+   "description": "Name of the manager used to track field ownership.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--field-selector"
+   ],
+   "description": "Selector (field query) to filter on, supports '=', '==', and '!='.(e.g. --field-selector key1=value1,key2=value2). The server only supports a limited number of field queries per type.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-f",
+    "--filename"
+   ],
+   "description": "Filename, directory, or URL to files identifying the resource to update the annotation",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-k",
+    "--kustomize"
+   ],
+   "description": "Process the kustomization directory. This flag can't be used together with -f or -R.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--list"
+   ],
+   "description": "If true, display the annotations for a given resource.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--local"
+   ],
+   "description": "If true, annotation will NOT contact api-server but run locally.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-o",
+    "--output"
+   ],
+   "description": "Output format. One of: (json, yaml, kyaml, name, go-template, go-template-file, template, templatefile, jsonpath, jsonpath-as-json, jsonpath-file).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--overwrite"
+   ],
+   "description": "If true, allow annotations to be overwritten, otherwise reject annotation updates that overwrite existing annotations.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-R",
+    "--recursive"
+   ],
+   "description": "Process the directory used in -f, --filename recursively. Useful when you want to manage related manifests organized within the same directory.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--resource-version"
+   ],
+   "description": "If non-empty, the annotation update will only succeed if this is the current resource-version for the object. Only valid when specifying a single resource.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--selector"
+   ],
+   "description": "Selector (label query) to filter on, supports '=', '==', '!=', 'in', 'notin'.(e.g. -l key1=value1,key2=value2,key3 in (value3)). Matching objects must satisfy all of the specified label constraints.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--show-managed-fields"
+   ],
+   "description": "If true, keep the managedFields when printing objects in JSON or YAML format.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--template"
+   ],
+   "description": "Template string or path to template file to use when -o=go-template, -o=go-template-file. The template format is golang templates [http://golang.org/pkg/text/template/#pkg-overview].",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--api-group"
+   ],
+   "description": "Limit to resources in the specified API group.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cached"
+   ],
+   "description": "Use the cached list of resources if available.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--categories"
+   ],
+   "description": "Limit to resources that belong to the specified categories.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--namespaced"
+   ],
+   "description": "If false, non-namespaced resources will be returned, otherwise returning namespaced resources by default.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--no-headers"
+   ],
+   "description": "When using the default or custom-column output format, don't print headers (default print headers).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--sort-by"
+   ],
+   "description": "If non-empty, sort list of resources using specified field. The field can be either 'name' or 'kind'.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--verbs"
+   ],
+   "description": "Limit to resources that support the specified verbs.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cascade"
+   ],
+   "description": "Must be \"background\", \"orphan\", or \"foreground\". Selects the deletion cascading strategy for the dependents (e.g. Pods created by a ReplicationController). Defaults to background.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--force"
+   ],
+   "description": "If true, immediately remove resources from API and bypass graceful deletion. Note that immediate deletion of some resources may result in inconsistency or data loss and requires confirmation.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--force-conflicts"
+   ],
+   "description": "If true, server-side apply will force the changes against conflicts.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--grace-period"
+   ],
+   "description": "Period of time in seconds given to the resource to terminate gracefully. Ignored if negative. Set to 1 for immediate shutdown. Can only be set to 0 when --force is true (force deletion).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--openapi-patch"
+   ],
+   "description": "If true, use openapi to calculate diff when the openapi presents and the resource can be found in the openapi spec. Otherwise, fall back to use baked-in types.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--prune"
+   ],
+   "description": "Automatically delete resource objects, that do not appear in the configs and are created by either apply or create --save-config. Should be used with either -l or --all.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--prune-allowlist"
+   ],
+   "description": "Overwrite the default allowlist with <group/version/kind> for --prune",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--server-side"
+   ],
+   "description": "If true, apply runs in the server instead of the client.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--subresource"
+   ],
+   "description": "If specified, apply will operate on the subresource of the requested object.  Only allowed when using --server-side.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--timeout"
+   ],
+   "description": "The length of time to wait before giving up on a delete, zero means determine a timeout from the size of the object",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--validate"
+   ],
+   "description": "Must be one of: strict (or true), warn, ignore (or false). \"true\" or \"strict\" will use a schema to validate the input and fail the request if invalid. It will perform server side validation if ServerSideFieldValidation is enabled on the api-server, but will fall back to less reliable client-side validation if not. \"warn\" will warn about unknown or duplicate fields without blocking the request if server-side field validation is enabled on the API server, and behave as \"ignore\" otherwise. \"false\" or \"ignore\" will not perform any schema validation, silently dropping any unknown or duplicate fields.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--wait"
+   ],
+   "description": "If true, wait for resources to be gone before returning. This waits for finalizers.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-c",
+    "--container"
+   ],
+   "description": "Container name. If omitted, use the kubectl.kubernetes.io/default-container annotation for selecting the container to be attached or the first container in the pod will be chosen",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--detach-keys"
+   ],
+   "description": "Override the key sequence for detaching a container",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--pod-running-timeout"
+   ],
+   "description": "The length of time (like 5s, 2m, or 3h, higher than zero) to wait until at least one pod is running",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-q",
+    "--quiet"
+   ],
+   "description": "Only print output from the remote session",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-i",
+    "--stdin"
+   ],
+   "description": "Pass stdin to the container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-t",
+    "--tty"
+   ],
+   "description": "Stdin is a TTY",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--max"
+   ],
+   "description": "The upper limit for the number of pods that can be set by the autoscaler. Required.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--no-preserve"
+   ],
+   "description": "The copied file/directory's ownership and permissions will not be preserved in the container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--retries"
+   ],
+   "description": "Set number of retries to complete a copy operation from a container. Specify 0 to disable or any negative value for infinite retrying. The default is 0 (no retry).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--edit"
+   ],
+   "description": "Edit the API resource before creating",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--raw"
+   ],
+   "description": "Raw URI to POST to the server.  Uses the transport specified by the kubeconfig file.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--save-config"
+   ],
+   "description": "If true, the configuration of current object will be saved in its annotation. Otherwise, the annotation will be unchanged. This flag is useful when you want to perform kubectl apply on this object in the future.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--windows-line-endings"
+   ],
+   "description": "Only relevant if --edit=true. Defaults to the line ending native to your platform.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--arguments-only"
+   ],
+   "description": "If specified, everything after -- will be passed to the new container as Args instead of Command.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--attach"
+   ],
+   "description": "If true, wait for the container to start running, and then attach as if 'kubectl attach ...' were called.  Default false, unless '-i/--stdin' is set, in which case the default is true.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--copy-to"
+   ],
+   "description": "Create a copy of the target Pod with this name.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--custom"
+   ],
+   "description": "Path to a JSON or YAML file containing a partial container spec to customize built-in debug profiles.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--env"
+   ],
+   "description": "Environment variables to set in the container.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--image"
+   ],
+   "description": "Container image to use for debug container.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--image-pull-policy"
+   ],
+   "description": "The image pull policy for the container. If left empty, this value will not be specified by the client and defaulted by the server.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--keep-annotations"
+   ],
+   "description": "If true, keep the original pod annotations.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-init-containers"
+   ],
+   "description": "Run the init containers for the pod. Defaults to true.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-labels"
+   ],
+   "description": "If true, keep the original pod labels.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-liveness"
+   ],
+   "description": "If true, keep the original pod liveness probes.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-readiness"
+   ],
+   "description": "If true, keep the original pod readiness probes.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keep-startup"
+   ],
+   "description": "If true, keep the original startup probes.(This flag only works when used with '--copy-to')",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--replace"
+   ],
+   "description": "When used with '--copy-to', delete the original Pod.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--same-node"
+   ],
+   "description": "When used with '--copy-to', schedule the copy of target Pod on the same node.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--set-image"
+   ],
+   "description": "When used with '--copy-to', a list of name=image pairs for changing container images, similar to how 'kubectl set image' works.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--share-processes"
+   ],
+   "description": "When used with '--copy-to', enable process namespace sharing in the copy.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--target"
+   ],
+   "description": "When using an ephemeral container, target processes in this container name.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--ignore-not-found"
+   ],
+   "description": "Treat \"resource not found\" as a successful delete. Defaults to \"true\" when --all is specified.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-i",
+    "--interactive"
+   ],
+   "description": "If true, delete resource only when user confirms.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--now"
+   ],
+   "description": "If true, resources are signaled for immediate shutdown (same as --grace-period=1).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--chunk-size"
+   ],
+   "description": "Return large lists in chunks rather than all at once. Pass 0 to disable.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--show-events"
+   ],
+   "description": "If true, display events related to the described object. Defaults to true for a single object, false for multiple objects and prefix matching.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--concurrency"
+   ],
+   "description": "Number of objects to process in parallel when diffing against the live version. Larger number = faster, but more memory, I/O and CPU over that shorter period of time.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--show-secrets"
+   ],
+   "description": "If true, do not mask secret values in the diff.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--delete-emptydir-data"
+   ],
+   "description": "Continue even if there are pods using emptyDir (local data that will be deleted when the node is drained).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--disable-eviction"
+   ],
+   "description": "Force drain to use delete, even if eviction is supported. This will bypass checking PodDisruptionBudgets, use with caution.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-daemonsets"
+   ],
+   "description": "Ignore DaemonSet-managed pods.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--pod-selector"
+   ],
+   "description": "Label selector to filter pods on the node",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--skip-wait-for-delete-timeout"
+   ],
+   "description": "If pod DeletionTimestamp older than N seconds, skip waiting for the pod.  Seconds must be greater than 0 to skip.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--output-patch"
+   ],
+   "description": "Output the patch if the resource is edited.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--for"
+   ],
+   "description": "Filter events to only those pertaining to the specified resource.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--types"
+   ],
+   "description": "Output only events of given types.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-w",
+    "--watch"
+   ],
+   "description": "After listing the requested events, watch for more events.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--api-version"
+   ],
+   "description": "Get different explanations for particular API version (API group/version)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cluster-ip"
+   ],
+   "description": "ClusterIP to be assigned to the service. Leave empty to auto-allocate, or set to 'None' to create a headless service.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--external-ip"
+   ],
+   "description": "Additional external IP address (not managed by Kubernetes) to accept for the service. If this IP is routed to a node, the service can be accessed by this IP in addition to its generated service IP.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-l",
+    "--labels"
+   ],
+   "description": "Labels to apply to the service created by this call.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--load-balancer-ip"
+   ],
+   "description": "IP to assign to the LoadBalancer. If empty, an ephemeral IP will be created and used (cloud-provider specific).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--name"
+   ],
+   "description": "The name for the newly created object.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--override-type"
+   ],
+   "description": "The method used to override the generated object: json, merge, or strategic.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--overrides"
+   ],
+   "description": "An inline JSON override for the generated object. If this is non-empty, it is used to override the generated object. Requires that the object supply a valid apiVersion field.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--port"
+   ],
+   "description": "The port that the service should serve on. Copied from the resource being exposed, if unspecified",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--protocol"
+   ],
+   "description": "The network protocol for the service to be created. Default is 'TCP'.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--selector"
+   ],
+   "description": "A label selector to use for this service. Only equality-based selector requirements are supported. If empty (the default) infer the selector from the resource being exposed.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--session-affinity"
+   ],
+   "description": "If non-empty, set the session affinity for the service to this; legal values: 'None', 'ClientIP'",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--target-port"
+   ],
+   "description": "Name or number for the port on the container that the service should direct traffic to. Optional.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--type"
+   ],
+   "description": "Type for this service: ClusterIP, NodePort, LoadBalancer, or ExternalName. Default is 'ClusterIP'.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-L",
+    "--label-columns"
+   ],
+   "description": "Accepts a comma separated list of labels that are going to be presented as columns. Names are case-sensitive. You can also use multiple flag options like -L label1 -L label2...",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--output-watch-events"
+   ],
+   "description": "Output watch event objects when --watch or --watch-only is used. Existing objects are output as initial ADDED events.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--server-print"
+   ],
+   "description": "If true, have the server return the appropriate table output. Supports extension APIs and CRDs.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--show-kind"
+   ],
+   "description": "If present, list the resource type for the requested object(s).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--show-labels"
+   ],
+   "description": "When printing, show all labels as the last column (default hide labels column)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--watch-only"
+   ],
+   "description": "Watch for changes to the requested object(s), without listing/getting first.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--as-current-user"
+   ],
+   "description": "use the uid and gid of the command executor to run the function in the container",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--enable-alpha-plugins"
+   ],
+   "description": "enable kustomize plugins",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--enable-helm"
+   ],
+   "description": "Enable use of the Helm chart inflator generator.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-e",
+    "--env"
+   ],
+   "description": "a list of environment variables to be used by functions",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--helm-api-versions"
+   ],
+   "description": "Kubernetes api versions used by Helm for Capabilities.APIVersions",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--helm-command"
+   ],
+   "description": "helm command (path to executable)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--helm-debug"
+   ],
+   "description": "Enable debug output from the Helm chart inflator generator.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--helm-kube-version"
+   ],
+   "description": "Kubernetes version used by Helm for Capabilities.KubeVersion",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--load-restrictor"
+   ],
+   "description": "if set to 'LoadRestrictionsNone', local kustomizations may load files from outside their root. This does, however, break the relocatability of the kustomization.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--mount"
+   ],
+   "description": "a list of storage options read from the filesystem",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--network"
+   ],
+   "description": "enable network access for functions that declare it",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--network-name"
+   ],
+   "description": "the docker network to run the container in",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--all-containers"
+   ],
+   "description": "Get all containers' logs in the pod(s).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--all-pods"
+   ],
+   "description": "Get logs from all pod(s). Sets prefix to true.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-f",
+    "--follow"
+   ],
+   "description": "Specify if the logs should be streamed.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--ignore-errors"
+   ],
+   "description": "If watching / following pod logs, allow for any errors that occur to be non-fatal",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--insecure-skip-tls-verify-backend"
+   ],
+   "description": "Skip verifying the identity of the kubelet that logs are requested from.  In theory, an attacker could provide invalid log content back. You might want to use this if your kubelet serving certificates have expired.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--limit-bytes"
+   ],
+   "description": "Maximum bytes of logs to return. Defaults to no limit.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--max-log-requests"
+   ],
+   "description": "Specify maximum number of concurrent logs to follow when using by a selector. Defaults to 5.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--prefix"
+   ],
+   "description": "Prefix each log line with the log source (pod name and container name)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-p",
+    "--previous"
+   ],
+   "description": "If true, print the logs for the previous instance of the container in a pod if it exists.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--since"
+   ],
+   "description": "Only return logs newer than a relative duration like 5s, 2m, or 3h. Defaults to all logs. Only one of since-time / since may be used.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--since-time"
+   ],
+   "description": "Only return logs after a specific date (RFC3339). Defaults to all logs. Only one of since-time / since may be used.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tail"
+   ],
+   "description": "Lines of recent log file to display. Defaults to -1 with no selector, showing all log lines otherwise 10, if a selector is provided.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--timestamps"
+   ],
+   "description": "Include timestamps on each line in the log output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "-p",
+    "--patch"
+   ],
+   "description": "The patch to be applied to the resource JSON file.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--patch-file"
+   ],
+   "description": "A file containing a patch to be applied to the resource.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--address"
+   ],
+   "description": "Addresses to listen on (comma separated). Only accepts IP addresses or localhost as a value. When localhost is supplied, kubectl will try to bind on both 127.0.0.1 and ::1 and will fail if neither of these addresses are available to bind.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--accept-hosts"
+   ],
+   "description": "Regular expression for hosts that the proxy should accept.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--accept-paths"
+   ],
+   "description": "Regular expression for paths that the proxy should accept.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--api-prefix"
+   ],
+   "description": "Prefix to serve the proxied API under.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--append-server-path"
+   ],
+   "description": "If true, enables automatic path appending of the kube context server path to each request.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--disable-filter"
+   ],
+   "description": "If true, disable request filtering in the proxy. This is dangerous, and can leave you vulnerable to XSRF attacks, when used with an accessible port.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--keepalive"
+   ],
+   "description": "keepalive specifies the keep-alive period for an active network connection. Set to 0 to disable keepalive.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-p",
+    "--port"
+   ],
+   "description": "The port on which to run the proxy. Set to 0 to pick a random port.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--reject-methods"
+   ],
+   "description": "Regular expression for HTTP methods that the proxy should reject (example --reject-methods='POST,PUT,PATCH').",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--reject-paths"
+   ],
+   "description": "Regular expression for paths that the proxy should reject. Paths specified here will be rejected even accepted by --accept-paths.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-u",
+    "--unix-socket"
+   ],
+   "description": "Unix socket on which to run the proxy.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-w",
+    "--www"
+   ],
+   "description": "Also serve static files from the given directory under the specified prefix.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-P",
+    "--www-prefix"
+   ],
+   "description": "Prefix to serve static files under, if static file directory is specified.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--replicas"
+   ],
+   "description": "The new desired number of replicas. Required.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--client"
+   ],
+   "description": "If true, shows client version only (no server required).",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--create-annotation"
+   ],
+   "description": "Will create 'last-applied-configuration' annotations if current objects doesn't have one",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--remove-extra-permissions"
+   ],
+   "description": "If true, removes extra permissions added to roles",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--remove-extra-subjects"
+   ],
+   "description": "If true, removes extra subjects added to rolebindings",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--namespaces"
+   ],
+   "description": "A comma separated list of namespaces to dump.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--output-directory"
+   ],
+   "description": "Where to output the files.  If empty or '-' uses stdout, otherwise creates a directory hierarchy in that directory",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--set-raw-bytes"
+   ],
+   "description": "When writing a []byte PROPERTY_VALUE, write the given string directly without base64 decoding.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--embed-certs"
+   ],
+   "description": "embed-certs for the cluster entry in kubeconfig",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--proxy-url"
+   ],
+   "description": "proxy-url for the cluster entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--server"
+   ],
+   "description": "server for the cluster entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--current"
+   ],
+   "description": "Modify the current context",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--auth-provider"
+   ],
+   "description": "Auth provider for the user entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--auth-provider-arg"
+   ],
+   "description": "'key=value' arguments for the auth provider",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-api-version"
+   ],
+   "description": "API version of the exec credential plugin for the user entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-arg"
+   ],
+   "description": "New arguments for the exec credential plugin command for the user entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-command"
+   ],
+   "description": "Command for the exec credential plugin for the user entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-env"
+   ],
+   "description": "'key=value' environment values for the exec credential plugin",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-interactive-mode"
+   ],
+   "description": "InteractiveMode of the exec credentials plugin for the user entry in kubeconfig",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--exec-provide-cluster-info"
+   ],
+   "description": "ProvideClusterInfo of the exec credentials plugin for the user entry in kubeconfig",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--flatten"
+   ],
+   "description": "Flatten the resulting kubeconfig file into self-contained output (useful for creating portable kubeconfig files)",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--merge"
+   ],
+   "description": "Merge the full hierarchy of kubeconfig files",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--minify"
+   ],
+   "description": "Remove all information not used by current-context from the output",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--aggregation-rule"
+   ],
+   "description": "An aggregation label selector for combining ClusterRoles.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--non-resource-url"
+   ],
+   "description": "A partial url that user should have access to.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--resource"
+   ],
+   "description": "Resource that the rule applies to",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--resource-name"
+   ],
+   "description": "Resource in the white list that the rule applies to, repeat this flag for multiple items",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--verb"
+   ],
+   "description": "Verb that applies to the resources contained in the rule",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--clusterrole"
+   ],
+   "description": "ClusterRole this ClusterRoleBinding should reference",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--append-hash"
+   ],
+   "description": "Append a hash of the configmap to its name.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--from-env-file"
+   ],
+   "description": "Specify the path to a file to read lines of key=val pairs to create a configmap.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--from-file"
+   ],
+   "description": "Key file can be specified using its file path, in which case file basename will be used as configmap key, or optionally with a key and file path, in which case the given key will be used.  Specifying a directory will iterate each named file in the directory whose basename is a valid configmap key.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--from-literal"
+   ],
+   "description": "Specify a key and literal value to insert in configmap (i.e. mykey=somevalue)",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--schedule"
+   ],
+   "description": "A schedule in the Cron format the job should be run with.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--annotation"
+   ],
+   "description": "Annotation to insert in the ingress object, in the format annotation=value",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--class"
+   ],
+   "description": "Ingress Class to be used",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--default-backend"
+   ],
+   "description": "Default service for backend, in format of svcname:port",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--rule"
+   ],
+   "description": "Rule in format host/path=service:port[,tls=secretname]. Paths containing the leading character '*' are considered pathType=Prefix. tls argument is optional.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--from"
+   ],
+   "description": "The name of the resource to create a Job from (only CronJob is supported).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--max-unavailable"
+   ],
+   "description": "The maximum number or percentage of unavailable pods this budget requires.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--min-available"
+   ],
+   "description": "The minimum number or percentage of available pods this budget requires.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--description"
+   ],
+   "description": "description is an arbitrary string that usually provides guidelines on when this priority class should be used.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--global-default"
+   ],
+   "description": "global-default specifies whether this PriorityClass should be considered as the default priority.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--preemption-policy"
+   ],
+   "description": "preemption-policy is the policy for preempting pods with lower priority.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--value"
+   ],
+   "description": "the value of this priority class.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--hard"
+   ],
+   "description": "A comma-delimited set of resource=quantity pairs that define a hard limit.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--scopes"
+   ],
+   "description": "A comma-delimited set of quota scopes that must all match each object tracked by the quota.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--group"
+   ],
+   "description": "Groups to bind to the role. The flag can be repeated to add multiple groups.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--role"
+   ],
+   "description": "Role this RoleBinding should reference",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--serviceaccount"
+   ],
+   "description": "Service accounts to bind to the role, in the format <namespace>:<name>. The flag can be repeated to add multiple service accounts.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--audience"
+   ],
+   "description": "Audience of the requested token. If unset, defaults to requesting a token for use with the Kubernetes API server. May be repeated to request a token valid for multiple audiences.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--bound-object-kind"
+   ],
+   "description": "Kind of an object to bind the token to. Supported kinds are Node, Pod, Secret. If set, --bound-object-name must be provided.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--bound-object-name"
+   ],
+   "description": "Name of an object to bind the token to. The token will expire when the object is deleted. Requires --bound-object-kind.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--bound-object-uid"
+   ],
+   "description": "UID of an object to bind the token to. Requires --bound-object-kind and --bound-object-name. If unset, the UID of the existing object is used.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--duration"
+   ],
+   "description": "Requested lifetime of the issued token. If not set or if set to 0, the lifetime will be determined by the server automatically. The server may return a token with a longer or shorter lifetime.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--section"
+   ],
+   "description": "Section to modify: 'defaults', 'aliases', or 'credentialplugin'",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--name-only"
+   ],
+   "description": "If true, display only the binary name of each plugin, rather than its full path",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--revision"
+   ],
+   "description": "See the details, including podTemplate of the revision specified",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--to-revision"
+   ],
+   "description": "The revision to rollback to. Default to 0 (last revision).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "-c",
+    "--containers"
+   ],
+   "description": "The names of containers in the selected pod templates to change - may use wildcards",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--keys"
+   ],
+   "description": "Comma-separated list of keys to import from specified resource",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--resolve"
+   ],
+   "description": "If true, show secret or configmap references when listing variables",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--limits"
+   ],
+   "description": "The resource requirement requests for this container.  For example, 'cpu=100m,memory=256Mi'.  Note that server side components may assign requests depending on the server configuration, such as limit ranges.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--requests"
+   ],
+   "description": "The resource requirement requests for this container.  For example, 'cpu=100m,memory=256Mi'.  Note that server side components may assign requests depending on the server configuration, such as limit ranges.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--show-capacity"
+   ],
+   "description": "Print node resources based on Capacity instead of Allocatable(default) of the nodes.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--show-swap"
+   ],
+   "description": "Print node resources related to swap memory.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--use-protocol-buffers"
+   ],
+   "description": "Enables using protocol-buffers to access Metrics API.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--containers"
+   ],
+   "description": "If present, print usage of containers within a pod.",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--sum"
+   ],
+   "description": "Print the sum of the resource usage",
+   "takes_arg": false
+  },
+  {
+   "names": [
+    "--docker-email"
+   ],
+   "description": "Email for Docker registry",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--docker-password"
+   ],
+   "description": "Password for Docker registry authentication",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--docker-server"
+   ],
+   "description": "Server location for Docker registry",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--docker-username"
+   ],
+   "description": "Username for Docker registry authentication",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--cert"
+   ],
+   "description": "Path to PEM encoded public key certificate.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--key"
+   ],
+   "description": "Path to private key associated with given certificate.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--clusterip"
+   ],
+   "description": "Assign your own ClusterIP or set to 'None' for a 'headless' service (no loadbalancing).",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--tcp"
+   ],
+   "description": "Port pairs can be specified as '<port>:<targetPort>'.",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--external-name"
+   ],
+   "description": "External name of service",
+   "takes_arg": true
+  },
+  {
+   "names": [
+    "--node-port"
+   ],
+   "description": "Port used to expose the service on each node in a cluster.",
+   "takes_arg": true
+  }
+ ],
+ "commands": {
+  "": {
+   "description": null,
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ]
+  },
+  "annotate": {
+   "description": "Update the annotations on a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    11,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46
+   ]
+  },
+  "api-resources": {
+   "description": "Print the supported API resources on the server",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    47,
+    48,
+    49,
+    11,
+    50,
+    51,
+    40,
+    45,
+    52,
+    53
+   ]
+  },
+  "api-versions": {
+   "description": "Print the supported API versions on the server, in the form of \"group/version\"",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "apply": {
+   "description": "Apply a configuration to a resource by file name or stdin",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    54,
+    33,
+    34,
+    36,
+    55,
+    56,
+    57,
+    11,
+    37,
+    58,
+    40,
+    41,
+    59,
+    60,
+    42,
+    44,
+    61,
+    45,
+    62,
+    46,
+    63,
+    64,
+    65
+   ]
+  },
+  "attach": {
+   "description": "Attach to a running container",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    66,
+    67,
+    11,
+    68,
+    69,
+    70,
+    71
+   ]
+  },
+  "auth": {
+   "description": "Inspect authorization",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "autoscale": {
+   "description": "Auto-scale a deployment, replica set, stateful set, or replication controller",
+   "flags": [
+    72
+   ]
+  },
+  "certificate": {
+   "description": "Modify certificate resources",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "cluster-info": {
+   "description": "Display cluster information",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "completion": {
+   "description": "Output shell completion code for the specified shell (bash, zsh, fish, or powershell)",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config": {
+   "description": "Modify kubeconfig files",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11,
+    13
+   ]
+  },
+  "cordon": {
+   "description": "Mark node as unschedulable",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    33,
+    11,
+    44
+   ]
+  },
+  "cp": {
+   "description": "Copy files and directories to and from containers",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    66,
+    11,
+    73,
+    74
+   ]
+  },
+  "create": {
+   "description": "Create a resource from a file or from stdin",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    75,
+    34,
+    36,
+    11,
+    37,
+    40,
+    76,
+    42,
+    77,
+    44,
+    45,
+    46,
+    64,
+    78
+   ]
+  },
+  "debug": {
+   "description": "Create debugging sessions for troubleshooting workloads and nodes",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    79,
+    80,
+    66,
+    81,
+    82,
+    83,
+    36,
+    11,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    19,
+    69,
+    92,
+    93,
+    94,
+    95,
+    70,
+    96,
+    71
+   ]
+  },
+  "delete": {
+   "description": "Delete resources by file names, stdin, resources and names, or by resources and label selector",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    54,
+    33,
+    35,
+    36,
+    55,
+    57,
+    11,
+    97,
+    98,
+    37,
+    99,
+    40,
+    76,
+    42,
+    44,
+    63,
+    65
+   ]
+  },
+  "describe": {
+   "description": "Show details of a specific resource or group of resources",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    100,
+    36,
+    11,
+    37,
+    42,
+    44,
+    101
+   ]
+  },
+  "diff": {
+   "description": "Diff the live version against a would-be applied version",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    102,
+    34,
+    36,
+    56,
+    11,
+    37,
+    59,
+    60,
+    42,
+    44,
+    61,
+    45,
+    103
+   ]
+  },
+  "drain": {
+   "description": "Drain node in preparation for maintenance",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    100,
+    104,
+    105,
+    33,
+    55,
+    57,
+    11,
+    106,
+    107,
+    44,
+    108,
+    63
+   ]
+  },
+  "edit": {
+   "description": "Edit a resource on the server",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    34,
+    36,
+    11,
+    37,
+    40,
+    109,
+    42,
+    77,
+    45,
+    62,
+    46,
+    64,
+    78
+   ]
+  },
+  "events": {
+   "description": "List events",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    32,
+    100,
+    110,
+    11,
+    51,
+    40,
+    45,
+    46,
+    111,
+    112
+   ]
+  },
+  "exec": {
+   "description": "Execute a command in a container",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    66,
+    36,
+    11,
+    68,
+    69,
+    70,
+    71
+   ]
+  },
+  "explain": {
+   "description": "Get documentation for a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    113,
+    11,
+    40,
+    42
+   ]
+  },
+  "expose": {
+   "description": "Take a replication controller, service, deployment or pod and expose it as a new Kubernetes service",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    114,
+    33,
+    115,
+    34,
+    36,
+    11,
+    37,
+    116,
+    117,
+    118,
+    40,
+    119,
+    120,
+    121,
+    122,
+    42,
+    77,
+    123,
+    124,
+    45,
+    125,
+    46,
+    126
+   ]
+  },
+  "get": {
+   "description": "Display one or many resources",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    32,
+    100,
+    35,
+    36,
+    11,
+    97,
+    37,
+    127,
+    51,
+    40,
+    128,
+    76,
+    42,
+    44,
+    129,
+    130,
+    131,
+    45,
+    52,
+    62,
+    46,
+    112,
+    132
+   ]
+  },
+  "kuberc": {
+   "description": "Manage kuberc configuration files",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "kustomize": {
+   "description": "Build a kustomization target from a directory or URL",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    140,
+    11,
+    141,
+    142,
+    143,
+    144,
+    40
+   ]
+  },
+  "label": {
+   "description": "Update the labels on a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    11,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46
+   ]
+  },
+  "logs": {
+   "description": "Print the logs for a container in a pod",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    145,
+    146,
+    66,
+    147,
+    11,
+    148,
+    149,
+    150,
+    151,
+    68,
+    152,
+    153,
+    44,
+    154,
+    155,
+    156,
+    157
+   ]
+  },
+  "patch": {
+   "description": "Update fields of a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    36,
+    11,
+    37,
+    39,
+    40,
+    158,
+    159,
+    42,
+    45,
+    62,
+    46,
+    126
+   ]
+  },
+  "plugin": {
+   "description": "Provides utilities for interacting with plugins",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "port-forward": {
+   "description": "Forward one or more local ports to a pod",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    160,
+    11,
+    68
+   ]
+  },
+  "proxy": {
+   "description": "Run a proxy to the Kubernetes API server",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    161,
+    162,
+    160,
+    163,
+    164,
+    165,
+    11,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172
+   ]
+  },
+  "replace": {
+   "description": "Replace a resource by file name or stdin",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    54,
+    33,
+    34,
+    36,
+    55,
+    57,
+    11,
+    37,
+    40,
+    76,
+    42,
+    77,
+    45,
+    62,
+    46,
+    63,
+    64,
+    65
+   ]
+  },
+  "rollout": {
+   "description": "Manage the rollout of a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "run": {
+   "description": "Run a particular image on the cluster",
+   "flags": [
+    84
+   ]
+  },
+  "scale": {
+   "description": "Set a new size for a deployment, replica set, or replication controller",
+   "flags": [
+    173
+   ]
+  },
+  "set": {
+   "description": "Set specific features on objects",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "taint": {
+   "description": "Update the taints on one or more nodes",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    34,
+    11,
+    40,
+    41,
+    44,
+    45,
+    46,
+    64
+   ]
+  },
+  "top": {
+   "description": "Display resource (CPU/memory) usage",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "uncordon": {
+   "description": "Mark node as schedulable",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    33,
+    11,
+    44
+   ]
+  },
+  "version": {
+   "description": "Print the client and server version information",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    174,
+    11,
+    40
+   ]
+  },
+  "wait": {
+   "description": "Wait for a specific condition on one or many resources",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    35,
+    36,
+    110,
+    11,
+    39,
+    40,
+    42,
+    44,
+    45,
+    46,
+    63
+   ]
+  },
+  "apply edit-last-applied": {
+   "description": "Edit latest last-applied-configuration annotations of a resource/object",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    34,
+    36,
+    11,
+    37,
+    40,
+    42,
+    45,
+    46,
+    64,
+    78
+   ]
+  },
+  "apply set-last-applied": {
+   "description": "Set the last-applied-configuration annotation on a live object to match the contents of a file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    175,
+    33,
+    36,
+    11,
+    40,
+    45,
+    46
+   ]
+  },
+  "apply view-last-applied": {
+   "description": "View the latest last-applied-configuration annotations of a resource/object",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    36,
+    11,
+    37,
+    40,
+    42,
+    44
+   ]
+  },
+  "auth can-i": {
+   "description": "Check whether an action is allowed",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    11,
+    38,
+    51,
+    69,
+    62
+   ]
+  },
+  "auth reconcile": {
+   "description": "Reconciles rules for RBAC role, role binding, cluster role, and cluster role binding objects",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    36,
+    11,
+    37,
+    40,
+    42,
+    176,
+    177,
+    45,
+    46
+   ]
+  },
+  "auth whoami": {
+   "description": "Experimental: Check self subject attributes",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    11,
+    40,
+    45,
+    46
+   ]
+  },
+  "certificate approve": {
+   "description": "Approve a certificate signing request",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    36,
+    55,
+    11,
+    37,
+    40,
+    42,
+    45,
+    46
+   ]
+  },
+  "certificate deny": {
+   "description": "Deny a certificate signing request",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    36,
+    55,
+    11,
+    37,
+    40,
+    42,
+    45,
+    46
+   ]
+  },
+  "cluster-info dump": {
+   "description": "Dump relevant information for debugging and diagnosis",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    32,
+    11,
+    178,
+    40,
+    179,
+    68,
+    45,
+    46
+   ]
+  },
+  "config current-context": {
+   "description": "Display the current-context",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config delete-cluster": {
+   "description": "Delete the specified cluster from the kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config delete-context": {
+   "description": "Delete the specified context from the kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config delete-user": {
+   "description": "Delete the specified user from the kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config get-clusters": {
+   "description": "Display clusters defined in the kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config get-contexts": {
+   "description": "Describe one or many contexts",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11,
+    51,
+    40
+   ]
+  },
+  "config get-users": {
+   "description": "Display users defined in the kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config rename-context": {
+   "description": "Rename a context from the kubeconfig file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config set": {
+   "description": "Set an individual value in a kubeconfig file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11,
+    180
+   ]
+  },
+  "config set-cluster": {
+   "description": "Set a cluster entry in kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    5,
+    181,
+    11,
+    12,
+    182,
+    183,
+    23
+   ]
+  },
+  "config set-context": {
+   "description": "Set a context entry in kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    26,
+    27,
+    28,
+    29,
+    8,
+    184,
+    11,
+    17,
+    25
+   ]
+  },
+  "config set-credentials": {
+   "description": "Set a user entry in kubeconfig",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    19,
+    20,
+    21,
+    22,
+    23,
+    25,
+    27,
+    28,
+    29,
+    185,
+    186,
+    6,
+    7,
+    181,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    11,
+    18,
+    24,
+    26
+   ]
+  },
+  "config unset": {
+   "description": "Unset an individual value in a kubeconfig file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config use-context": {
+   "description": "Set the current-context in a kubeconfig file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "config view": {
+   "description": "Display merged kubeconfig settings or a specified kubeconfig file",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    193,
+    11,
+    194,
+    195,
+    40,
+    76,
+    45,
+    46
+   ]
+  },
+  "create clusterrole": {
+   "description": "Create a cluster role",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    196,
+    32,
+    33,
+    34,
+    11,
+    197,
+    40,
+    198,
+    199,
+    77,
+    45,
+    46,
+    64,
+    200
+   ]
+  },
+  "create clusterrolebinding": {
+   "description": "Create a cluster role binding for a particular cluster role",
+   "flags": [
+    201
+   ]
+  },
+  "create configmap": {
+   "description": "Create a config map from a local file, directory or literal value",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    202,
+    33,
+    34,
+    203,
+    204,
+    205,
+    11,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create cronjob": {
+   "description": "Create a cron job with the specified name",
+   "flags": [
+    84,
+    206
+   ]
+  },
+  "create deployment": {
+   "description": "Create a deployment with the specified name",
+   "flags": [
+    84
+   ]
+  },
+  "create ingress": {
+   "description": "Create an ingress with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    207,
+    208,
+    209,
+    33,
+    34,
+    11,
+    40,
+    210,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create job": {
+   "description": "Create a job with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    211,
+    11,
+    84,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create namespace": {
+   "description": "Create a namespace with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create poddisruptionbudget": {
+   "description": "Create a pod disruption budget with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    212,
+    213,
+    40,
+    77,
+    123,
+    45,
+    46,
+    64
+   ]
+  },
+  "create priorityclass": {
+   "description": "Create a priority class with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    214,
+    33,
+    34,
+    215,
+    11,
+    40,
+    216,
+    77,
+    45,
+    46,
+    64,
+    217
+   ]
+  },
+  "create quota": {
+   "description": "Create a quota with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    218,
+    11,
+    40,
+    77,
+    219,
+    45,
+    46,
+    64
+   ]
+  },
+  "create role": {
+   "description": "Create a role with single rule",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    40,
+    198,
+    199,
+    77,
+    45,
+    46,
+    64,
+    200
+   ]
+  },
+  "create rolebinding": {
+   "description": "Create a role binding for a particular role or cluster role",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    26,
+    27,
+    28,
+    29,
+    32,
+    201,
+    33,
+    34,
+    220,
+    11,
+    40,
+    221,
+    77,
+    222,
+    45,
+    46,
+    25,
+    64
+   ]
+  },
+  "create secret": {
+   "description": "Create a secret using a specified subcommand",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "create service": {
+   "description": "Create a service using a specified subcommand",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11
+   ]
+  },
+  "create serviceaccount": {
+   "description": "Create a service account with the specified name",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create token": {
+   "description": "Request a service account token",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    223,
+    224,
+    225,
+    226,
+    227,
+    11,
+    40,
+    45,
+    46
+   ]
+  },
+  "kuberc set": {
+   "description": "Set values in the kuberc configuration",
+   "flags": [
+    228
+   ]
+  },
+  "kuberc view": {
+   "description": "Display the current kuberc configuration",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    11,
+    14,
+    40,
+    45,
+    46
+   ]
+  },
+  "plugin list": {
+   "description": "List all visible plugin executables on a user's PATH",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11,
+    229
+   ]
+  },
+  "rollout history": {
+   "description": "View rollout history",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    36,
+    11,
+    37,
+    40,
+    42,
+    230,
+    44,
+    45,
+    46
+   ]
+  },
+  "rollout pause": {
+   "description": "Mark the provided resource as paused",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    34,
+    36,
+    11,
+    37,
+    40,
+    42,
+    44,
+    45,
+    46
+   ]
+  },
+  "rollout restart": {
+   "description": "Restart a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    34,
+    36,
+    11,
+    37,
+    40,
+    42,
+    44,
+    45,
+    46
+   ]
+  },
+  "rollout resume": {
+   "description": "Resume a paused resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    34,
+    36,
+    11,
+    37,
+    40,
+    42,
+    44,
+    45,
+    46
+   ]
+  },
+  "rollout status": {
+   "description": "Show the status of the rollout",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    36,
+    11,
+    37,
+    42,
+    230,
+    44,
+    63,
+    112
+   ]
+  },
+  "rollout undo": {
+   "description": "Undo a previous rollout",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    36,
+    11,
+    37,
+    40,
+    42,
+    44,
+    45,
+    46,
+    231
+   ]
+  },
+  "set env": {
+   "description": "Update environment variables on a pod template",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    232,
+    33,
+    136,
+    34,
+    36,
+    211,
+    11,
+    233,
+    37,
+    38,
+    39,
+    40,
+    41,
+    152,
+    42,
+    234,
+    44,
+    45,
+    46
+   ]
+  },
+  "set image": {
+   "description": "Update the image of a pod template",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    34,
+    36,
+    11,
+    37,
+    39,
+    40,
+    42,
+    44,
+    45,
+    46
+   ]
+  },
+  "set resources": {
+   "description": "Update resource requests/limits on objects with pod templates",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    232,
+    33,
+    34,
+    36,
+    11,
+    37,
+    235,
+    236,
+    39,
+    40,
+    42,
+    44,
+    45,
+    46
+   ]
+  },
+  "set selector": {
+   "description": "Set the selector on a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    34,
+    36,
+    11,
+    39,
+    40,
+    42,
+    43,
+    45,
+    46
+   ]
+  },
+  "set serviceaccount": {
+   "description": "Update the service account of a resource",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    34,
+    36,
+    11,
+    37,
+    39,
+    40,
+    42,
+    45,
+    46
+   ]
+  },
+  "set subject": {
+   "description": "Update the user, group, or service account in a role binding or cluster role binding",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    34,
+    36,
+    220,
+    11,
+    37,
+    39,
+    40,
+    42,
+    44,
+    222,
+    45,
+    46,
+    25
+   ]
+  },
+  "top node": {
+   "description": "Display resource (CPU/memory) usage of nodes",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    11,
+    51,
+    44,
+    237,
+    238,
+    52,
+    239
+   ]
+  },
+  "top pod": {
+   "description": "Display resource (CPU/memory) usage of pods",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    240,
+    35,
+    11,
+    51,
+    44,
+    238,
+    52,
+    241,
+    239
+   ]
+  },
+  "create secret docker-registry": {
+   "description": "Create a secret for use with a Docker registry",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    202,
+    242,
+    243,
+    244,
+    245,
+    33,
+    34,
+    204,
+    11,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create secret generic": {
+   "description": "Create a secret from a local file, directory, or literal value",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    202,
+    33,
+    34,
+    203,
+    204,
+    205,
+    11,
+    40,
+    77,
+    45,
+    46,
+    126,
+    64
+   ]
+  },
+  "create secret tls": {
+   "description": "Create a TLS secret",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    202,
+    246,
+    33,
+    34,
+    11,
+    247,
+    40,
+    77,
+    45,
+    46,
+    64
+   ]
+  },
+  "create service clusterip": {
+   "description": "Create a ClusterIP service",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    248,
+    33,
+    34,
+    11,
+    40,
+    77,
+    45,
+    249,
+    46,
+    64
+   ]
+  },
+  "create service externalname": {
+   "description": "Create an ExternalName service",
+   "flags": [
+    250
+   ]
+  },
+  "create service loadbalancer": {
+   "description": "Create a LoadBalancer service",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    40,
+    77,
+    45,
+    249,
+    46,
+    64
+   ]
+  },
+  "create service nodeport": {
+   "description": "Create a NodePort service",
+   "flags": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    11,
+    251,
+    40,
+    77,
+    45,
+    249,
+    46,
+    64
+   ]
+  }
+ }
+}

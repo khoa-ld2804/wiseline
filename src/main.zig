@@ -332,7 +332,6 @@ fn eprint(bytes: []const u8) void {
 test {
     std.testing.refAllDecls(@This());
     _ = @import("spec/model.zig");
-    _ = @import("spec/bundle.zig");
     _ = @import("spec/parser.zig");
     _ = @import("spec/filter.zig");
     _ = @import("spec/resolver.zig");

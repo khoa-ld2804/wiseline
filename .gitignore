@@ -2,3 +2,4 @@
 zig-out/
 *.exe
 dist/
+tools/spec-extractor/node_modules/

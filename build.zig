@@ -22,8 +22,10 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(exe);
 
-    // corpus-compiler: rebuilds src/spec/corpus/wisc.bin from the vendored
-    // ISHBNDL1 bundle. Build-time only — the runtime binary never links zstd.
+    // corpus-compiler: rebuilds src/spec/corpus/wisc.bin from a base corpus
+    // (the shipped wisc.bin or the extractor's bundle.json) plus the crawled
+    // corpus/native/*.json (scripts/update-corpus.sh). Build-time only — the
+    // runtime binary never parses JSON.
     const cc_mod = b.createModule(.{
         .root_source_file = b.path("src/corpus_compiler.zig"),
         .target = target,

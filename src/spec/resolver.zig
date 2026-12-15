@@ -11,10 +11,10 @@ const Allocator = std.mem.Allocator;
 const model = @import("model.zig");
 const filter = @import("filter.zig");
 const parser = @import("parser.zig");
-const bundle = @import("bundle.zig");
+const wisc_registry = @import("wisc_registry.zig");
 
 /// Registry is the interface the resolver needs (breaking the import cycle
-/// with the bundle loader).
+/// with the spec registry).
 pub const RegistryI = struct {
     ctx: *anyopaque,
     getSpecFn: *const fn (ctx: *anyopaque, alloc: Allocator, name: []const u8) ?*model.Subcommand,
@@ -24,7 +24,7 @@ pub const RegistryI = struct {
     }
 };
 
-/// Adapter for any registry with a matching getSpec surface (bundle or wisc).
+/// Adapter for any registry with a matching getSpec surface (wisc).
 pub fn registryFrom(reg: anytype) RegistryI {
     const Ctx = @typeInfo(@TypeOf(reg)).pointer.child;
     return .{
@@ -524,7 +524,7 @@ test "resolve git partial" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(t.allocator);
+    var reg = try wisc_registry.Registry.init(t.allocator);
     defer reg.deinit();
     const git = reg.getSpec(t.allocator, "git") orelse return error.TestUnexpectedResult;
     const tokens = try parser.parseCommand(a, "git ch");
@@ -543,7 +543,7 @@ test "resolve subcommand options" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(t.allocator);
+    var reg = try wisc_registry.Registry.init(t.allocator);
     defer reg.deinit();
     const git = reg.getSpec(t.allocator, "git") orelse return error.TestUnexpectedResult;
     const tokens = try parser.parseCommand(a, "git status --");
@@ -557,7 +557,7 @@ test "resolve unknown option skipped" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(t.allocator);
+    var reg = try wisc_registry.Registry.init(t.allocator);
     defer reg.deinit();
     const git = reg.getSpec(t.allocator, "git") orelse return error.TestUnexpectedResult;
     const tokens = try parser.parseCommand(a, "git --bogus status --sh");
@@ -570,7 +570,7 @@ test "resolve unknown word stops" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var reg = try bundle.Registry.init(t.allocator);
+    var reg = try wisc_registry.Registry.init(t.allocator);
     defer reg.deinit();
     const git = reg.getSpec(t.allocator, "git") orelse return error.TestUnexpectedResult;
     const tokens = try parser.parseCommand(a, "git chekout ");
