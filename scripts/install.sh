@@ -108,7 +108,9 @@ block_for() { # bash | zsh | fish | pwsh
         bash)
             cat <<'EOF'
 # >>> wiseline >>>
-if [[ $- == *i* && -t 0 && -t 1 && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
+# No TTY or a -c command (`bash -i -c "cmd; exec bash"` launchers) means a
+# tool is running bash: leave it alone so its command runs.
+if [[ $- == *i* && -t 0 && -t 1 && -z $BASH_EXECUTION_STRING && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
   WIS_WRAPPED=1 wis start --shell bash && exit
 fi
 # <<< wiseline <<<
@@ -117,7 +119,8 @@ EOF
         zsh)
             cat <<'EOF'
 # >>> wiseline >>>
-if [[ $- == *i* && -t 0 && -t 1 && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
+# No TTY or a -c command means a tool is running zsh: leave it alone.
+if [[ $- == *i* && -t 0 && -t 1 && -z $ZSH_EXECUTION_STRING && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
   WIS_WRAPPED=1 wis start --shell zsh && exit
 fi
 # <<< wiseline <<<
@@ -135,7 +138,12 @@ EOF
         pwsh)
             cat <<'EOF'
 # >>> wiseline >>>
-if ($Host.Name -eq 'ConsoleHost' -and -not ([Environment]::GetCommandLineArgs() -contains '-NonInteractive') -and -not $env:WIS_WRAPPED -and -not $env:WIS_OFF -and (Get-Command wis -ErrorAction SilentlyContinue)) {
+# Wrap only a bare console: any argument beyond -NoLogo/-Login (-Command,
+# -File, -NonInteractive, ...) or redirected IO means a tool is running
+# PowerShell, and wrapping it would swallow that tool's command.
+if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and
+    -not ([Environment]::GetCommandLineArgs() | Select-Object -Skip 1 | Where-Object { $_ -notmatch '^-(NoLogo|Login|l)$' }) -and
+    -not $env:WIS_WRAPPED -and -not $env:WIS_OFF -and (Get-Command wis -ErrorAction SilentlyContinue)) {
     $env:WIS_WRAPPED = '1'
     & wis start --shell pwsh
     if ($LASTEXITCODE -eq 0) { exit $LASTEXITCODE }
@@ -149,7 +157,11 @@ EOF
 wire_file() { # file, kind
     f="$1"; kind="$2"
     if [ -f "$f" ] && grep -Fq "$BLOCK_BEGIN" "$f" 2>/dev/null; then
-        return 0
+        # A block from an older install is replaced, not kept: the hook gains
+        # guards between releases, and a stale block would run first.
+        current="$(awk -v b="$BLOCK_BEGIN" -v e="$BLOCK_END" '$0 == b { p = 1 } p { print } $0 == e { p = 0 }' "$f")"
+        [ "$current" = "$(block_for "$kind")" ] && return 0
+        unwire_file "$f"
     fi
     mkdir -p "$(dirname "$f")"
     baks=""
@@ -298,6 +310,13 @@ fi
 
 # ---- install -----------------------------------------------------------
 mkdir -p "$BIN_DIR"
+if [ "$OS" = "windows" ] && [ -f "$BIN_DIR/$TARGET_NAME" ]; then
+    # KEY: every wrapped terminal runs wis.exe, and Windows locks a running
+    # exe against overwrite but allows renaming it. Move it aside so the
+    # copy succeeds; open sessions keep running from the renamed file.
+    rm -f "$BIN_DIR"/wis.exe.old-* 2>/dev/null || true
+    mv -f "$BIN_DIR/$TARGET_NAME" "$BIN_DIR/$TARGET_NAME.old-$(date +%Y%m%d%H%M%S)"
+fi
 install -m 0755 "$TMP/$ASSET" "$BIN_DIR/$TARGET_NAME" 2>/dev/null \
     || { cp "$TMP/$ASSET" "$BIN_DIR/$TARGET_NAME" && chmod 0755 "$BIN_DIR/$TARGET_NAME"; }
 WIS="$BIN_DIR/$TARGET_NAME"

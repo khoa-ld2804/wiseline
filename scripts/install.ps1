@@ -48,7 +48,9 @@ function Get-Block([string]$kind) {
         "bash" {
             return @'
 # >>> wiseline >>>
-if [[ $- == *i* && -t 0 && -t 1 && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
+# No TTY or a -c command (`bash -i -c "cmd; exec bash"` launchers) means a
+# tool is running bash: leave it alone so its command runs.
+if [[ $- == *i* && -t 0 && -t 1 && -z $BASH_EXECUTION_STRING && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
   WIS_WRAPPED=1 wis start --shell bash && exit
 fi
 # <<< wiseline <<<
@@ -57,7 +59,8 @@ fi
         "zsh" {
             return @'
 # >>> wiseline >>>
-if [[ $- == *i* && -t 0 && -t 1 && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
+# No TTY or a -c command means a tool is running zsh: leave it alone.
+if [[ $- == *i* && -t 0 && -t 1 && -z $ZSH_EXECUTION_STRING && -z $WIS_WRAPPED && -z $WIS_OFF ]] && command -v wis >/dev/null; then
   WIS_WRAPPED=1 wis start --shell zsh && exit
 fi
 # <<< wiseline <<<
@@ -75,7 +78,12 @@ end
         "pwsh" {
             return @'
 # >>> wiseline >>>
-if ($Host.Name -eq 'ConsoleHost' -and -not ([Environment]::GetCommandLineArgs() -contains '-NonInteractive') -and -not $env:WIS_WRAPPED -and -not $env:WIS_OFF -and (Get-Command wis -ErrorAction SilentlyContinue)) {
+# Wrap only a bare console: any argument beyond -NoLogo/-Login (-Command,
+# -File, -NonInteractive, ...) or redirected IO means a tool is running
+# PowerShell, and wrapping it would swallow that tool's command.
+if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and
+    -not ([Environment]::GetCommandLineArgs() | Select-Object -Skip 1 | Where-Object { $_ -notmatch '^-(NoLogo|Login|l)$' }) -and
+    -not $env:WIS_WRAPPED -and -not $env:WIS_OFF -and (Get-Command wis -ErrorAction SilentlyContinue)) {
     $env:WIS_WRAPPED = '1'
     & wis start --shell pwsh
     if ($LASTEXITCODE -eq 0) { exit $LASTEXITCODE }
@@ -96,7 +104,14 @@ function Backup-File([string]$path) {
 function Set-WisBlock([string]$path, [string]$kind) {
     if (Test-Path -LiteralPath $path) {
         $text = [System.IO.File]::ReadAllText($path)
-        if ($text -match '(?m)^# >>> wiseline >>>\s*$') { return }
+        if ($text -match '(?m)^# >>> wiseline >>>\s*$') {
+            # A block from an older install is replaced, not kept: the hook
+            # gains guards between releases, and a stale block would run first.
+            $current = [regex]::Match($text, '(?ms)^# >>> wiseline >>>\r?\n.*?^# <<< wiseline <<<').Value -replace "`r", ''
+            if ($current -eq ((Get-Block $kind).TrimEnd() -replace "`r", '')) { return }
+            Remove-WisBlock $path
+            $text = [System.IO.File]::ReadAllText($path)
+        }
     } else {
         $parent = Split-Path -Parent $path
         if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
@@ -311,6 +326,13 @@ if (-not $NoInstall) {
         Say "checksum ok"
 
         New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+        # KEY: every wrapped terminal runs wis.exe, and a running exe is locked
+        # against overwrite ("being used by another process"), but Windows does
+        # allow renaming it. Move it aside so the copy succeeds; open sessions
+        # keep running from the renamed file, which the next install clears.
+        Get-ChildItem $BinDir -Filter "wis.exe.old-*" -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+        if (Test-Path $wis) { Move-Item $wis "$wis.old-$(Get-Date -Format yyyyMMddHHmmss)" -Force }
         Copy-Item -Path $exePath -Destination $wis -Force
         Say "installed $(& $wis --version) -> $wis"
     }
