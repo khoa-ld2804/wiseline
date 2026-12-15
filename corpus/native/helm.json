@@ -1,6 +1,6 @@
 {
  "tool": "helm",
- "source": "cobra __complete",
+ "source": "cobra __complete, pinned helm 4.2.0 (windows-amd64)",
  "crawled": "2026-12-15",
  "defs": [
   {

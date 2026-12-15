@@ -1,0 +1,45 @@
+{
+ "_doc": "Pinned official CLI binaries/sources that scripts/crawl-native.sh downloads, verifies (sha256) and crawls (crawl-cobra.mjs --manifest for Cobra CLIs; aws: its source in a throwaway venv, crawl-aws.py), so the corpus never depends on what the crawling machine has installed. `bin` is the binary's path inside an archive (omit for a bare binary). docker plugins land in the sandbox DOCKER_CONFIG/cli-plugins. sha256: upstream checksum files, except docker's static builds (none published; hashed at pin time). Bump: change version + urls + sha256 together, re-crawl.",
+ "kubectl": {
+  "version": "1.36.4",
+  "linux-amd64": { "url": "https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl", "sha256": "8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a" },
+  "windows-amd64": { "url": "https://dl.k8s.io/release/v1.36.4/bin/windows/amd64/kubectl.exe", "sha256": "31947857be7583f3e4e6d889a3fb781ca813a45c20f11ccb3ef309714d01a9f3" }
+ },
+ "helm": {
+  "version": "4.2.0",
+  "linux-amd64": { "url": "https://get.helm.sh/helm-v4.2.0-linux-amd64.tar.gz", "sha256": "97dbeb971be4ac4b27e3839976d9564c0fb35c6f3b1da89dd1e292d236af4096", "bin": "linux-amd64/helm" },
+  "windows-amd64": { "url": "https://get.helm.sh/helm-v4.2.0-windows-amd64.zip", "sha256": "614f68ddc567ac9bfb0c205f869b1f83ba4e0a9aacd26cbae47743ae6082a579", "bin": "windows-amd64/helm.exe" }
+ },
+ "gh": {
+  "version": "2.104.0",
+  "linux-amd64": { "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_linux_amd64.tar.gz", "sha256": "98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e", "bin": "gh_2.104.0_linux_amd64/bin/gh" },
+  "windows-amd64": { "url": "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_windows_amd64.zip", "sha256": "08c06d10482f12c478018cd259f64acbd5f625712cadf331aad19ba973c879e5", "bin": "bin/gh.exe" }
+ },
+ "docker": {
+  "version": "28.5.1",
+  "linux-amd64": { "url": "https://download.docker.com/linux/static/stable/x86_64/docker-28.5.1.tgz", "sha256": "5c0d19f31fece1accd0358bb8cff591fe25d7b6cba19f0fd412cbfdc07f75ff6", "bin": "docker/docker" },
+  "windows-amd64": { "url": "https://download.docker.com/win/static/stable/x86_64/docker-28.5.1.zip", "sha256": "7979493ad91dbbaaff7fa857cf8f90bdca288431575a398022c603e98e201fbd", "bin": "docker/docker.exe" },
+  "plugins": {
+   "buildx": {
+    "version": "0.29.1",
+    "linux-amd64": { "url": "https://github.com/docker/buildx/releases/download/v0.29.1/buildx-v0.29.1.linux-amd64", "sha256": "7d2d7d6d4680aa349614965aaa33ccec43f1a9a21e908a5ce4cb6adfa5ad5141" },
+    "windows-amd64": { "url": "https://github.com/docker/buildx/releases/download/v0.29.1/buildx-v0.29.1.windows-amd64.exe", "sha256": "3522d12875b71093a210fdc717c9b4be915d1617d41dd347e6dc3e7f2b99d784" }
+   },
+   "compose": {
+    "version": "2.40.0",
+    "linux-amd64": { "url": "https://github.com/docker/compose/releases/download/v2.40.0/docker-compose-linux-x86_64", "sha256": "bd5835ccbbf06a42dcb5294c65e34a4634b34447afb9ed6fc7adf18a000e0f99" },
+    "windows-amd64": { "url": "https://github.com/docker/compose/releases/download/v2.40.0/docker-compose-windows-x86_64.exe", "sha256": "835b6a7150d12e128fa9fd902abff6212ff3e55398683d57e213956558ead5df" }
+   }
+  }
+ },
+ "podman": {
+  "version": "5.6.1",
+  "linux-amd64": { "url": "https://github.com/containers/podman/releases/download/v5.6.1/podman-remote-static-linux_amd64.tar.gz", "sha256": "c9856ab774c3436625219837ad9b24038e7d9ff836f6a86afe6cbd69e4af11e9", "bin": "bin/podman-remote-static-linux_amd64" },
+  "windows-amd64": { "url": "https://github.com/containers/podman/releases/download/v5.6.1/podman-remote-release-windows_amd64.zip", "sha256": "339056bdc02a96fe2ae9554b7083c960f81c2007ef6b02d2514722c0665ea4f9", "bin": "podman-5.6.1/usr/bin/podman.exe" }
+ },
+ "aws": {
+  "kind": "awscli-source",
+  "version": "2.36.1",
+  "source": { "url": "https://github.com/aws/aws-cli/archive/refs/tags/2.36.1.tar.gz", "sha256": "df9fe40f2f15d18720ae695ffd29466ba648e8e3a9bcd9cca1319382c19b1081" }
+ }
+}

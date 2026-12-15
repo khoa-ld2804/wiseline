@@ -51,7 +51,13 @@ pub fn main(init: std.process.Init.Minimal) !void {
     // ordinary script generators so BOTH runtimes get them from the corpus.
     try patchCuratedGenerators(arena, &specs);
     for (argv[3..]) |path| {
-        const native = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
+        var native = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
+        // Big crawls are committed gzipped (aws: 11 MB of JSON -> 1.3 MB).
+        if (std.mem.startsWith(u8, native, "\x1f\x8b")) {
+            var input = std.Io.Reader.fixed(native);
+            var dec = std.compress.flate.Decompress.init(&input, .gzip, try arena.alloc(u8, std.compress.flate.max_window_len));
+            native = try dec.reader.allocRemaining(arena, .unlimited);
+        }
         try mergeNative(arena, &specs, native);
     }
 
@@ -232,6 +238,8 @@ const Native = struct {
         names: []const []const u8,
         description: []const u8 = "",
         takes_arg: bool = false,
+        /// Accepted at every level (aws --region): persistent at the root.
+        global: bool = false,
     },
     /// "" = root, "config view" = a subcommand path; crawl (BFS) order, so
     /// every parent comes before its children.
@@ -242,27 +250,32 @@ const Native = struct {
 };
 
 /// Adds what the real CLI has and the spec lacks — subcommands and flags.
-/// Never changes or removes anything the spec already defines.
+/// Removes nothing; the one change to an existing entry is marking a root
+/// option persistent when the real CLI accepts it everywhere.
 fn mergeNative(a: std.mem.Allocator, specs: *SpecMap, data: []const u8) !void {
     const n = try std.json.parseFromSliceLeaky(Native, a, data, .{ .allocate = .alloc_always, .ignore_unknown_fields = true });
     const root = specs.getPtr(n.tool) orelse return;
     const cmds = n.commands.map;
-    const root_flags = (cmds.get("") orelse return).flags;
+    // No root entry: a crawl reduced with --minus (only commands to add).
+    const root_flags: []const u32 = if (cmds.get("")) |c| c.flags else &.{};
 
-    // KEY: a root flag that the crawl also lists below the root is a Cobra
-    // persistent flag (kubectl --context): add it ONCE, at the root, marked
-    // persistent — both resolvers inherit persistent options downward.
-    // One the spec already has at the root stays as the spec defines it and
-    // is added per subcommand instead.
+    // KEY: a root flag that the crawl also lists below the root is a global
+    // flag (kubectl --context, aws --region): it lives ONCE, at the root,
+    // marked persistent — both resolvers inherit persistent options downward
+    // (also across load_spec). A spec root option of that name is marked
+    // persistent rather than copied into every subcommand (aws: ~15k copies).
     var persistent: std.AutoHashMapUnmanaged(u32, void) = .empty;
     for (root_flags) |id| {
         const d = n.defs[id];
-        if (findOpt(root.options, d.names) != null) continue;
-        var below = false;
-        for (cmds.keys(), cmds.values()) |path, c| {
+        var below = d.global;
+        if (!below) for (cmds.keys(), cmds.values()) |path, c| {
             if (path.len > 0 and std.mem.indexOfScalar(u32, c.flags, id) != null) below = true;
-        }
+        };
         if (below) try persistent.put(a, id, {});
+        if (findOpt(root.options, d.names)) |o| {
+            if (below) o.is_persistent = true;
+            continue;
+        }
         try addFlag(a, root, d.names, d.description, d.takes_arg, below);
     }
 
@@ -275,6 +288,14 @@ fn mergeNative(a: std.mem.Allocator, specs: *SpecMap, data: []const u8) !void {
         var it = std.mem.splitScalar(u8, path, ' ');
         while (it.next()) |seg| {
             node = try childOrAdd(a, node, seg, if (it.peek() == null) c.description else null);
+            // KEY: follow a load_spec stub into the spec it loads (aws s3api
+            // -> aws/s3api): the resolver substitutes that spec, so anything
+            // merged into the stub would never be seen.
+            if (node.load_spec) |ls| {
+                if (std.mem.eql(u8, ls.kind, "spec_path")) {
+                    if (specs.getPtr(ls.name)) |loaded| node = loaded;
+                }
+            }
             try chain.append(a, node);
         }
         flags: for (c.flags) |id| {

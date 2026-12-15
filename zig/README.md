@@ -65,9 +65,10 @@ scripts (`../internal/session/scripts/`) are shared with the Go build:
 Corpus refresh (from the repo root; build-time only, runtime stays Node-free):
 
 ```sh
-# re-crawl Cobra CLIs' real subcommands + flags (sandboxed: no network,
-# no credentials) into corpus/native/<cli>.json
-node tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm gh docker podman
+# re-crawl kubectl helm gh docker podman + aws from the pinned official
+# releases in corpus/tools.json (sha256-checked, sandboxed: no network,
+# no credentials) into corpus/native/
+sh scripts/crawl-native.sh
 # rebuild internal/spec/corpus/wisc.bin = shipped corpus + corpus/native merges
 ZIG=~/.local/lib/zig-0.17.1/zig sh scripts/update-corpus.sh
 # FROM=withfig re-extracts from withfig/autocomplete source instead

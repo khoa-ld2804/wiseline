@@ -1,6 +1,6 @@
 {
  "tool": "kubectl",
- "source": "cobra __complete",
+ "source": "cobra __complete, pinned kubectl 1.36.4 (windows-amd64)",
  "crawled": "2026-12-15",
  "defs": [
   {

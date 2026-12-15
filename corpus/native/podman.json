@@ -1,6 +1,6 @@
 {
  "tool": "podman",
- "source": "cobra __complete",
+ "source": "cobra __complete, pinned podman 5.6.1 (windows-amd64)",
  "crawled": "2026-12-15",
  "defs": [
   {

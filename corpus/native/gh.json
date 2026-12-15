@@ -1,6 +1,6 @@
 {
  "tool": "gh",
- "source": "cobra __complete",
+ "source": "cobra __complete, pinned gh 2.104.0 (windows-amd64)",
  "crawled": "2026-12-15",
  "defs": [
   {

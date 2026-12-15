@@ -181,8 +181,10 @@ Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete
 (400+ contributors, MIT). The shipped corpus is inshellisense-rs's
 extraction of those specs, plus curated generator patches aligned to
 Microsoft's bundled specs (e.g. node's `mjs`/`js`/`cjs` script extensions)
-and, for Cobra CLIs (kubectl, helm, gh, docker, podman), every subcommand and
-flag the CLI itself reports via `__complete`. `tools/spec-extractor`
+and every subcommand and flag the CLIs themselves define: kubectl, helm, gh,
+docker and podman via Cobra's `__complete`, aws from its own command tables
+(all 434 services), each from a pinned official release
+(`scripts/crawl-native.sh`, versions and checksums in `corpus/tools.json`). `tools/spec-extractor`
 (`scripts/update-corpus.sh FROM=withfig`) rebuilds from withfig source
 directly but is not at parity yet
 (it drops generators whose postProcess is a JS closure). The extractor is

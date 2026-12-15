@@ -12,8 +12,8 @@
 #     rustup toolchains: 17 specs), which the shipped corpus has. Diff the
 #     result before committing it.
 #   Then either way: compile with the Zig corpus-compiler (zig/), merging
-#   every crawled Cobra CLI in corpus/native/*.json (re-crawl: node
-#   tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm ...).
+#   every crawl in corpus/native/ (*.json, *.json.gz): the Cobra CLIs and
+#   aws, re-crawled from pinned official releases by scripts/crawl-native.sh.
 #
 # Requirements: Zig 0.17.1 (`ZIG` or `zig` on PATH); FROM=withfig also needs
 # git and node >= 20 + npm. Runtime binaries need neither.
@@ -84,6 +84,6 @@ withfig)
 esac
 
 say "compiling WISC corpus from $FROM base + corpus/native/*.json"
-(cd "$ROOT/zig" && "$ZIG" build corpus-compiler && ./zig-out/bin/corpus-compiler "$WISC" "$BASE" "$ROOT"/corpus/native/*.json) >&2
+(cd "$ROOT/zig" && "$ZIG" build corpus-compiler && ./zig-out/bin/corpus-compiler "$WISC" "$BASE" "$ROOT"/corpus/native/*.json "$ROOT"/corpus/native/*.json.gz) >&2
 say "wrote $WISC"
 say "done"
