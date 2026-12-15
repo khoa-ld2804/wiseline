@@ -81,19 +81,40 @@ zig build -Drelease=true
 zig build test                               # 74/74
 ```
 
-Corpus refresh (build-time Node/npm only; runtime stays Node-free):
+Corpus refresh (build-time only; runtime stays Node-free):
 
 ```sh
+# re-crawl Cobra CLIs' real subcommands + flags (sandboxed: no network,
+# no credentials) into corpus/native/<cli>.json
+node tools/spec-extractor/crawl-cobra.mjs corpus/native kubectl helm gh docker podman
+# rebuild src/spec/corpus/wisc.bin = shipped corpus + corpus/native merges
+# (and sync ../wiseline/internal/spec/corpus/wisc.bin)
 ZIG=~/.local/lib/zig-0.17.1/zig sh scripts/update-corpus.sh
-# clones withfig/autocomplete at the pinned commit, runs tools/spec-extractor,
-# packs corpus/bundle.bin, rebuilds src/spec/corpus/wisc.bin (and syncs
-# ../wiseline/internal/spec/corpus/wisc.bin)
+# FROM=withfig re-extracts from withfig/autocomplete source instead
+# (Node/npm; not at parity yet — see the script header)
 ```
 
 Requires Zig 0.17.1 (zls 0.17.0 pairs with it). Clean release build on the
 reference box: ~20 s with a warm Zig global cache (~83 s with a fresh cache);
 cached rebuild 0.02 s. See `src/BENCH.md` for the 200-command differential
 numbers and method.
+
+## Benchmarks
+
+**Windows 11 — 1000 cold `complete` queries (2026-12-15)**
+
+| Engine | median | p95 | peak memory | same list as Go |
+|---|---:|---:|---:|---:|
+| **wiseline-zig** | **20.8 ms** | **39.7 ms** | **5.7 MB** | 1000/1000 |
+| wiseline (Go) | 31.5 ms | 66.4 ms | 12.7 MB | — |
+| inshellisense-rs 0.1.0 | 50.5 ms | 79.9 ms | 22.1 MB | 921/1000 |
+| inshellisense (Microsoft) 0.1.2 | 152.8 ms | 302.1 ms | 47.0 MB | 810/1000 |
+
+Spawn included (Windows process creation alone is ~18–27 ms), 4 workers,
+same box, same queries. Method and why the lists differ: `src/BENCH.md`.
+
+Linux numbers, the 200-command differential and the corpus design story
+are in `src/BENCH.md`.
 
 ## Layout
 
@@ -115,11 +136,15 @@ vibes.
 ## Credits
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
-(400+ contributors, MIT), extracted directly from its source (`src/*.ts`) by
-`tools/spec-extractor` (`scripts/update-corpus.sh` in wiseline-zig), with
-curated generator patches aligned to Microsoft's bundled specs (e.g. node's
-`mjs`/`js`/`cjs` script extensions). The extractor is adapted from the
-MIT-licensed inshellisense-rs extractor (notice in `tools/spec-extractor/`).
+(400+ contributors, MIT). The shipped corpus is inshellisense-rs's
+extraction of those specs, plus curated generator patches aligned to
+Microsoft's bundled specs (e.g. node's `mjs`/`js`/`cjs` script extensions)
+and, for Cobra CLIs (kubectl, helm, gh, docker, podman), every subcommand and
+flag the CLI itself reports via `__complete`. `tools/spec-extractor`
+rebuilds from withfig source directly but is not at parity yet
+(it drops generators whose postProcess is a JS closure). The extractor is
+adapted from the MIT-licensed inshellisense-rs extractor (notice in
+`tools/spec-extractor/`).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). Not affiliated with Microsoft, Amazon, or Fig. "IntelliSense" is a
 trademark of Microsoft Corporation.
