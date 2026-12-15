@@ -151,10 +151,11 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 ## Credits
 
 Completion specs: [withfig/autocomplete](https://github.com/withfig/autocomplete)
-(400+ contributors, MIT) via the statically-extracted corpus of
-[inshellisense-rs](https://github.com/faratech/inshellisense-rs) (MIT), with
+(400+ contributors, MIT), extracted directly from its source (`src/*.ts`) by
+`tools/spec-extractor` (`scripts/update-corpus.sh` in wiseline-zig), with
 curated generator patches aligned to Microsoft's bundled specs (e.g. node's
-`mjs`/`js`/`cjs` script extensions).
+`mjs`/`js`/`cjs` script extensions). The extractor is adapted from the
+MIT-licensed inshellisense-rs extractor (notice in `tools/spec-extractor/`).
 Behavioral reference: [inshellisense](https://github.com/microsoft/inshellisense)
 (MIT). This project is not affiliated with Microsoft, Amazon, or Fig.
 "IntelliSense" is a registered trademark of Microsoft Corporation.
