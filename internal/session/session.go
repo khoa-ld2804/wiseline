@@ -449,6 +449,27 @@ func (s *Session) writeNow(b string) {
 	_, _ = s.stdout.WriteString(b)
 }
 
+// win32InputMode is DECSET/DECRST 9001 (win32-input-mode).
+var win32InputMode = [][]byte{[]byte("\x1b[?9001h"), []byte("\x1b[?9001l")}
+
+// stripWin32InputMode drops win32-input-mode requests from shell output.
+//
+// KEY (Windows): the ConPTY hosting the shell requests win32-input-mode at
+// startup. Forwarded to the user's console, that request switches the
+// console to reporting every key as `ESC [ Vk;Sc;Uc;Kd;Cs;Rc _`, so Tab
+// reaches wis as `ESC[9;15;9;1;0;1_` instead of `\t` and the
+// accept/next/previous bindings never match. ConPTY accepts plain VT input
+// just as well, so the request is not forwarded. A sequence split across
+// two reads would slip through; ConPTY emits it once, at startup.
+func stripWin32InputMode(b []byte) []byte {
+	for _, seq := range win32InputMode {
+		if bytes.Contains(b, seq) {
+			b = bytes.ReplaceAll(b, seq, nil)
+		}
+	}
+	return b
+}
+
 // handlePTY processes one output chunk from the wrapped shell.
 func (s *Session) handlePTY(chunk []byte) {
 	if path := os.Getenv("WIS_DUMP_BYTES"); path != "" {

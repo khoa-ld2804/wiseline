@@ -7,6 +7,15 @@
 if ($env:WIS_INTEGRATION_LOADED) { return }
 $env:WIS_INTEGRATION_LOADED = '1'
 
+# PSReadLine's inline prediction (on by default since PS 7.2) paints grey
+# history text right after the cursor. The tracker reads that paint as typed
+# text: after `g` the line looks like `git --version`, the cursor is no longer
+# at the end, and every wiseline redraw is skipped (no popup), while the user
+# sees a second, competing ghost. Inside a wrapped session wiseline owns
+# suggestions, so the prediction is turned off here. PSReadLine 2.0 (stock
+# Windows PowerShell 5.1) has no PredictionSource, hence the try.
+try { Set-PSReadLineOption -PredictionSource None -ErrorAction Stop } catch {}
+
 # Keep the user's prompt: wrap it in our markers instead of replacing it.
 $global:__wisOriginalPrompt = if ($function:prompt) { $function:prompt } else { $null }
 
