@@ -16,7 +16,18 @@ cd "$(dirname "$0")/.."
 # calling user's uid: rootful docker would otherwise leave root-owned
 # artifacts (chmod +x fails); rootless podman maps the uid 1:1 anyway.
 RUNTIME="$(command -v docker || command -v podman)"
-UID_MAP=(--user "$(id -u):$(id -g)")
+# Map the build to the calling uid: rootful docker would otherwise leave
+# root-owned artifacts (chmod +x fails). A rootless daemon (podman, or
+# docker pointed at a podman socket) already maps the caller as container
+# root — --user there lands on an unwritable subuid, so pass nothing.
+UID_MAP=()
+case "$(basename "$RUNTIME")" in
+  docker)
+    if ! "$RUNTIME" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+      UID_MAP=(--user "$(id -u):$(id -g)")
+    fi ;;
+  podman) UID_MAP=(--userns=keep-id) ;;
+esac
 VERSION="$(grep -o '0\.1\.0[^"]*' cmd/wis/main.go | head -1)"
 IMAGE="docker.io/library/golang:1.27-alpine"
 
