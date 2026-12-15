@@ -14,10 +14,22 @@ cold-process medians of 21 interleaved runs, peak RSS via
 |---|---|---|---|
 | Go: ISHBNDL1 zstd frames + JSON parse | 23.9 ms | 24.5 MB | 7.6 MB |
 | Zig: same zstd-frame design (ReleaseFast) | 22.2 ms | 24.3 MB | 8.9 MB |
-| **Go: WISC (stdlib zlib, static, stripped)** | 5.7 ms | 6.3 MB | 11.6 MB |
-| **Zig: WISC — per-spec flate blobs + binary records** | **3.6 ms** | **3.9 MB** | 10.3 MB |
+| **Go: WISC (stdlib zlib, static, stripped)** | 3.4 ms | 6.1 MB | 11.6 MB |
+| **Zig: WISC — per-spec flate blobs + binary records** | **1.8 ms** | **2.6 MB** | 14.6 MB |
 
-Startup alone (`--version`): Zig 0.11 ms vs Go 0.85 ms.
+Startup alone (`--version`): Zig 0.12 ms vs Go 0.86 ms.
+
+Fresh idle-machine batch (2026-12-15, median of 21 interleaved cold
+runs, both at their latest releases): the WISC rows above. An earlier
+same-day batch under compile load read 5.7 (Go) vs 3.6 ms (Zig) — the
+ratio holds, absolute values scale with machine load. Per-spec decode
+cost stays identical; what is left is the Go runtime's own baseline
+(~0.9 ms startup, ~3.5 MB floor).
+
+Wrapped session (`start --shell bash`, VmRSS of the wrapper via
+`/proc/<pid>/status`): Go steady 10.4 MB → 11.7 MB after an `aws`
+popup; Zig steady 2.9 MB → 4.2 MB. Time-to-prompt 0.08 s in both
+(bash startup dominates); keystroke→ghost ~2 ms (Go) vs ~9 ms (Zig).
 
 ## Go vs Zig, decomposed — it was an algorithm, not the language
 
