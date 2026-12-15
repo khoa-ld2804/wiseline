@@ -19,9 +19,9 @@ func TestWiscRegistryLoadsKnownSpecs(t *testing.T) {
 		name string
 		subs int
 	}{
-		{"git", 39},    // >= 30 in the Zig suite
-		{"docker", 58}, // the REAL docker spec, not gcloud's alias stub
-		{"kubectl", 42},
+		{"git", 39},     // >= 30 in the Zig suite
+		{"docker", 69},  // the REAL docker spec, not gcloud's alias stub (+ crawled ai, debug, model, scout, ...)
+		{"kubectl", 45}, // + crawled debug, events, kuberc
 		{"cargo", 38},
 	} {
 		s := r.GetSpec(tc.name)
