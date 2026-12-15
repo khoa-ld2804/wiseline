@@ -7,7 +7,7 @@ default. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 6** (`v0.1.0-alpha.6`) — the posix session loop now runs on **Zig 0.17 `std.Io` async** (`Io.Select` over async reads + wake pipe; zero polling ticks). On top of alpha.5's **generator layer**: script /
+**Alpha 7** (`v0.1.0-alpha.7`, merged into the wiseline repo) — the posix session loop now runs on **Zig 0.17 `std.Io` async** (`Io.Select` over async reads + wake pipe; zero polling ticks). On top of alpha.5's **generator layer**: script /
 template / glob / project-file generators with the token-context memo
 (`aws --profile`, filepaths/folders, git branches, npm scripts, cargo
 workspace…), and keystroke→ghost is now **~1 ms** (self-wakeup pipe; was

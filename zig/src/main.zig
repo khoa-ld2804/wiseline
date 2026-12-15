@@ -9,7 +9,7 @@ const parser = @import("spec/parser.zig");
 const config_mod = @import("config.zig");
 const platform = @import("platform/platform.zig");
 
-const version = "0.1.0-alpha.6";
+const version = "0.1.0-alpha.7";
 
 const usage =
     \\wis-zig — IDE-style shell autocomplete (Zig port)
