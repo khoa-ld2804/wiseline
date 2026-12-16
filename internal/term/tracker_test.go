@@ -139,8 +139,8 @@ func TestRowANSIRepaintsAttrs(t *testing.T) {
 		"\x1b]6973;PS\x07$ \x1b]6973;PE\x07",
 		"\x1b[31mred\x1b[0m plain",
 	)
-	row := tr.RowANSI(stRow(tr))
-	if !contains(row, "\x1b[38;5;1mred") && !contains(row, "\x1b[31mred") {
+	row := tr.Screen().RowANSI(stRow(tr), 0, 80)
+	if !contains(row, "38;5;1mred") {
 		t.Fatalf("row ansi lost color: %q", row)
 	}
 	if !contains(row, "plain") {

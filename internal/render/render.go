@@ -49,12 +49,15 @@ type Renderer struct {
 	ghostDrawn bool
 	ghostSig   string
 
-	popupDrawn bool
-	popupRows  int
-	popupAbove bool
-	popupGap   int
-	popupSig   uint64
-	underlay   []string // row bytes captured beneath the popup
+	popupSig uint64
+	popupTop int        // first popup row, relative to the cursor row
+	underlay []underlay // what each popup row covers; empty = no popup
+}
+
+// underlay is the repaint of the cells one popup row covers.
+type underlay struct {
+	col  int
+	ansi string
 }
 
 // NewRenderer builds a renderer.
@@ -113,37 +116,36 @@ func (r *Renderer) ClearGhost(out io.Writer) {
 // Clear removes every drawn element (before forwarding shell output).
 func (r *Renderer) Clear(out io.Writer) {
 	r.ClearGhost(out)
-	if r.popupDrawn {
-		r.clearPopup(out)
-	}
+	r.clearPopup(out)
 }
+
+// PopupVisible reports a drawn popup.
+func (r *Renderer) PopupVisible() bool { return len(r.underlay) > 0 }
+
+// ForgetPopup drops the popup without erasing it: after a resize its rows
+// have moved, so the caller repaints the screen instead.
+func (r *Renderer) ForgetPopup() { r.popupSig, r.underlay = 0, nil }
 
 // GhostVisible reports a pending ghost.
 func (r *Renderer) GhostVisible() bool { return r.ghostDrawn }
 
 // ---- popup ----
 
-// Placement decides above/below and how many rows the popup needs.
+// Placement decides above/below and how many rows the popup may use.
 type Placement struct {
-	Above     bool
-	Gap       int
-	MaxRows   int
-	Available int
+	Above   bool
+	MaxRows int
 }
 
 // PlacePopup picks direction: below when there is room, else the side with
-// more room, protecting the whole prompt+command region.
-func PlacePopup(cursorRow, promptFirstRow, commandLastRow, termRows, maxRows int) Placement {
+// more room, protecting the whole prompt+command region. rowsAbove counts
+// the rows above the prompt that can be repainted afterwards.
+func PlacePopup(rowsAbove, commandLastRow, termRows, maxRows int) Placement {
 	rowsBelow := termRows - (commandLastRow + 1)
-	rowsAbove := promptFirstRow
-	avail := maxRows
-	if rowsBelow >= maxRows {
-		return Placement{Above: false, MaxRows: maxRows, Available: avail}
+	if rowsBelow >= maxRows || rowsBelow >= rowsAbove {
+		return Placement{MaxRows: min(maxRows, rowsBelow)}
 	}
-	if rowsAbove >= maxRows || rowsAbove > rowsBelow {
-		return Placement{Above: true, Gap: 0, MaxRows: min(maxRows, rowsAbove), Available: avail}
-	}
-	return Placement{Above: false, Gap: 0, MaxRows: min(maxRows, rowsBelow), Available: avail}
+	return Placement{Above: true, MaxRows: min(maxRows, rowsAbove)}
 }
 
 // DrawPopup paints the suggestion box (+ description pane) and captures the
@@ -166,10 +168,10 @@ func (r *Renderer) DrawPopup(
 	}
 	st := tr.State()
 	first, last := tr.PopupRegion()
-	placement := PlacePopup(st.CursorRow, first, last, rows, min(r.cfg.MaxSuggestions, 5)+2)
+	placement := PlacePopup(first-tr.Screen().Known(), last, rows, min(r.cfg.MaxSuggestions, 5)+2)
 
 	sig := popupSignature(suggestions, cursor, argumentHint, placement)
-	if sig == r.popupSig && r.popupDrawn {
+	if sig == r.popupSig && r.PopupVisible() {
 		return
 	}
 	r.Clear(out)
@@ -185,39 +187,18 @@ func (r *Renderer) DrawPopup(
 		desc = *argumentHint
 	}
 
-	gap := placement.Gap
 	drawRows := placement.MaxRows
 	if r.cfg.Mode == GhostUI || drawRows < 3 {
 		return
 	}
 
-	r.popupDrawn = true
-	r.popupAbove = placement.Above
-	r.popupGap = gap
-	r.popupRows = 0
-	r.underlay = r.underlay[:0]
-
-	// capture underlay BEFORE drawing (tracker's view = real screen state)
-	firstCovered, lastCovered := coveredRows(st.CursorRow, drawRows, gap, placement.Above)
-	for row := firstCovered; row <= lastCovered; row++ {
-		r.underlay = append(r.underlay, tr.RowANSI(row))
-	}
-
-	w(out, term.CursorHide)
-	w(out, term.SCOSave)
-	if placement.Above {
-		w(out, moveUp(gap+drawRows))
-	} else {
-		w(out, moveDown(gap+1))
-	}
-
 	// KEY: the description sits in a side pane right of the list when both
 	// fit (as inshellisense draws it); narrow terminals stack it under the
 	// list. Widths are rendered cells: padded() fills width-1, + 2 borders.
-	listCells := min(suggestionWidth, cols) + 1
+	listCells := listWidth(cols) + 1
 	descCells := descriptionWidth + 1
 	side := desc != "" && len(suggestions) > 0 && cols >= listCells+descCells
-	boxCells := min(suggestionWidth, cols-2) + 2
+	boxCells := listCells
 	if side {
 		boxCells = listCells + descCells
 	}
@@ -251,7 +232,7 @@ func (r *Renderer) DrawPopup(
 	if desc != "" {
 		descLines = wrapDescription(desc, cols)
 	}
-	rowIdx := 0
+	var box []string
 	if side {
 		for i := range max(len(visible), min(len(descLines), per)) {
 			list, pane := "", ""
@@ -268,75 +249,67 @@ func (r *Renderer) DrawPopup(
 			if left == "" {
 				left = sprintf("\x1b[%dC", leftCells) // that panel ended; skip its column
 			}
-			row := left + right
-			r.popupRows++
-			r.emitPopupRow(out, row, rowIdx, drawRows, padding)
-			rowIdx++
+			box = append(box, left+right)
 		}
 	} else {
 		for i, s := range visible {
-			r.popupRows++
-			r.emitPopupRow(out, suggestionRow(s, start+i == cursor, cols, icons, r.cfg), rowIdx, drawRows, padding)
-			rowIdx++
+			box = append(box, suggestionRow(s, start+i == cursor, cols, icons, r.cfg))
 		}
 		// description stacked under the suggestion box
 		for _, line := range descLines {
-			if rowIdx >= drawRows-1 {
+			if len(box) >= drawRows-1 {
 				break
 			}
-			r.popupRows++
-			r.emitPopupRow(out, borderedRow(line, descStyle, cols), rowIdx, drawRows, padding)
-			rowIdx++
+			box = append(box, borderedRow(line, descStyle, cols))
 		}
+	}
+	if len(box) == 0 {
+		return
+	}
+
+	// KEY: the box touches the prompt+command region and never enters it,
+	// and it covers only as many rows as it has.
+	top := last + 1
+	if placement.Above {
+		top = first - len(box)
+	}
+	r.popupTop = top - st.CursorRow
+	w(out, term.CursorHide)
+	w(out, term.SCOSave)
+	w(out, moveRows(r.popupTop))
+	for i, row := range box {
+		from, to := tr.Screen().WideSpan(top+i, padding, padding+boxCells)
+		r.underlay = append(r.underlay, underlay{from, tr.Screen().RowANSI(top+i, from, to)})
+		if i > 0 {
+			w(out, moveDown(1))
+		}
+		w(out, strings.Repeat("\x1b[1C", padding))
+		w(out, row)
 	}
 	w(out, term.SCORestore)
 	w(out, term.CursorShow)
 	r.popupSig = sig
 }
 
-func (r *Renderer) emitPopupRow(out io.Writer, row string, rowIdx, totalRows, padding int) {
-	if rowIdx > 0 {
-		w(out, moveDown(1))
-	}
-	w(out, strings.Repeat("\x1b[1C", padding))
-	w(out, row)
-}
-
+// clearPopup repaints the covered cells, so the real screen and the
+// tracker's screen agree again.
 func (r *Renderer) clearPopup(out io.Writer) {
-	if !r.popupDrawn {
+	if !r.PopupVisible() {
 		return
 	}
-	r.popupDrawn = false
-	r.popupSig = 0
 	w(out, term.CursorHide)
 	w(out, term.SCOSave)
-	if r.popupAbove {
-		w(out, moveUp(r.popupGap+r.popupRows))
-	} else {
-		w(out, moveDown(r.popupGap+1))
-	}
-	for i := range r.popupRows {
+	w(out, moveRows(r.popupTop))
+	for i, u := range r.underlay {
 		if i > 0 {
 			w(out, moveDown(1))
 		}
-		w(out, "\x1b[2K")
-		if i < len(r.underlay) && r.underlay[i] != "" {
-			// repaint what the popup covered, so the tracker's screen and
-			// the real screen agree again
-			w(out, "\r")
-			w(out, r.underlay[i])
-		}
+		w(out, strings.Repeat("\x1b[1C", u.col))
+		w(out, u.ansi)
 	}
 	w(out, term.SCORestore)
 	w(out, term.CursorShow)
-}
-
-func coveredRows(cursorRow, drawRows, gap int, above bool) (first, last int) {
-	if above {
-		first = cursorRow - (gap + drawRows)
-		return max(first, 0), cursorRow - 1
-	}
-	return cursorRow + gap + 1, cursorRow + gap + drawRows
+	r.ForgetPopup()
 }
 
 // ---- row rendering ----
@@ -349,7 +322,7 @@ var (
 )
 
 func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Config) string {
-	width := min(suggestionWidth, cols)
+	width := listWidth(cols)
 	label := s.Name
 	if s.DisplayName != nil && *s.DisplayName != "" {
 		label = *s.DisplayName
@@ -371,9 +344,13 @@ func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Con
 }
 
 func borderedRow(text string, style rowStyle, cols int) string {
-	width := min(suggestionWidth, cols)
+	width := listWidth(cols)
 	return borderRow(padded(text, width), width)
 }
+
+// listWidth leaves one column for the second border: a row is width+1
+// cells, and one that wraps would push the whole screen down.
+func listWidth(cols int) int { return min(suggestionWidth, cols-1) }
 
 func borderRow(body string, width int) string {
 	return "\x1b[0m│" + body + "\x1b[0m│"
@@ -479,6 +456,15 @@ func iconKeyOf(s spec.Suggestion) string {
 		return *s.Icon
 	}
 	return ""
+}
+
+// moveRows goes to column 0 of the row n below the cursor (above when
+// negative; never the cursor's own row).
+func moveRows(n int) string {
+	if n < 0 {
+		return moveUp(-n)
+	}
+	return moveDown(n)
 }
 
 func moveUp(n int) string {

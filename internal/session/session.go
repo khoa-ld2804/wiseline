@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +69,8 @@ type Session struct {
 	histRev     int64
 
 	popup         popupMode
+	navigated     bool // the user moved into the popup list with next_suggestion
+	noPopup       bool // until the next key: a recalled line or a resize
 	submitting    bool
 	awaitEcho     bool
 	echoModel     *editState
@@ -78,6 +82,12 @@ type Session struct {
 	stdinDead         bool
 	debugOnce         sync.Once
 	debugFile         *os.File
+
+	// resize recovery
+	needSync      bool // ask the terminal for its cursor row at the next prompt
+	needRepaint   bool // leftovers of a popup that was open during the resize
+	cursorQueries int  // unanswered cursor reports
+	queryRow      int  // the model's cursor row at the latest query
 
 	outBuf bytes.Buffer
 }
@@ -390,12 +400,10 @@ func (s *Session) run() int {
 			// drain the exited pty briefly
 			s.drain()
 		case <-winch:
-			w, h, _ := termSize()
-			_ = resizePTY(s.pty, h, w)
-			s.tracker.Resize(h, w)
-			s.renderer.Clear(&s.outBuf)
-			s.writeBuf()
-			continue
+			if w, h, err := termSize(); err == nil && w > 0 && h > 0 {
+				_ = resizePTY(s.pty, h, w)
+				s.resize(h, w)
+			}
 		case chunk, ok := <-ptys:
 			if !ok {
 				// child output closed forever: a closed channel is always
@@ -428,12 +436,70 @@ func (s *Session) run() int {
 		}
 		// suggestion work first so its UI bytes flush in the same write.
 		s.maybeRequest()
+		s.syncCursor()
 		s.writeBuf()
 		if exit >= 0 {
 			s.writeNow("\x1bc")
 			return exit
 		}
 	}
+}
+
+// resize follows a terminal size change.
+//
+// KEY: the terminal reflowed its content before we hear about it, so a
+// popup that was open may have wrapped and its rows moved: it can't be
+// erased in place, the screen is repainted from the model instead.
+func (s *Session) resize(rows, cols int) {
+	// The model knows every visible row unless scrollback rows come back in;
+	// narrowing only pushes rows out.
+	scr := s.tracker.Screen()
+	allKnown := !scr.ScrolledOff() || (cols < scr.Cols() && rows <= scr.Rows())
+	s.renderer.ClearGhost(&s.outBuf)
+	s.needRepaint = s.needRepaint || s.renderer.PopupVisible()
+	s.renderer.ForgetPopup()
+	s.popup = popupHidden
+	s.noPopup = true // no flicker while the window is being dragged
+	s.tracker.Resize(rows, cols)
+	if allKnown && s.needRepaint {
+		s.outBuf.WriteString(s.tracker.Screen().Repaint())
+	}
+	s.needSync = true // always: a new query voids the replies still under way
+}
+
+// syncCursor asks the terminal where its cursor really is. Terminals differ
+// in what a resize scrolls, and a wrong row makes the popup cover the
+// wrong lines. Only at a prompt: a running program may own the replies.
+func (s *Session) syncCursor() {
+	if !s.needSync || s.tracker.TerminalAppActive() || !s.tracker.HasPromptAnchor() {
+		return
+	}
+	s.needSync = false
+	s.cursorQueries++
+	s.queryRow = s.tracker.State().CursorRow
+	s.outBuf.WriteString("\x1b[6n")
+}
+
+var cursorReport = regexp.MustCompile("\x1b\\[(\\d+);\\d+R")
+
+// takeCursorReport consumes the reply to syncCursor from the key stream.
+func (s *Session) takeCursorReport(kb []byte) []byte {
+	if s.cursorQueries == 0 {
+		return kb
+	}
+	m := cursorReport.FindSubmatchIndex(kb)
+	if m == nil {
+		return kb
+	}
+	s.cursorQueries--
+	if s.cursorQueries == 0 { // older replies describe an older size
+		row, _ := strconv.Atoi(string(kb[m[2]:m[3]]))
+		s.tracker.SyncRow(row - 1 - s.queryRow)
+		if s.needRepaint {
+			s.outBuf.WriteString(s.tracker.Screen().Repaint())
+		}
+	}
+	return append(kb[:m[0]:m[0]], kb[m[1]:]...)
 }
 
 func (s *Session) writeBuf() {
@@ -512,7 +578,9 @@ func (s *Session) handlePTY(chunk []byte) {
 		s.ranked = nil
 		s.ghostTail = ""
 		s.argHint = nil
-		s.histRev = s.usage.RefreshReload(s.histRev)
+		if s.usage != nil { // the first prompt can beat the engine build
+			s.histRev = s.usage.RefreshReload(s.histRev)
+		}
 		s.lastTyped = ""
 		s.haveResultFor = ""
 	}
@@ -521,6 +589,9 @@ func (s *Session) handlePTY(chunk []byte) {
 
 // handleKeys processes one stdin chunk.
 func (s *Session) handleKeys(kb []byte) {
+	if kb = s.takeCursorReport(kb); len(kb) == 0 {
+		return
+	}
 	if s.tracker.TerminalAppActive() {
 		// Full-screen app owns the terminal: raw passthrough.
 		s.write(s.pty, kb)
@@ -551,12 +622,13 @@ func (s *Session) handleKey(kb []byte) {
 	if s.popup == popupVisible {
 		switch {
 		case s.cfg.Bindings.Matches("next_suggestion", kb):
+			s.navigated = true
 			if s.activeIdx < len(s.ranked)-1 {
 				s.activeIdx++
 				s.redrawUI()
 			}
 			return
-		case s.cfg.Bindings.Matches("previous_suggestion", kb):
+		case s.navigated && s.cfg.Bindings.Matches("previous_suggestion", kb):
 			if s.activeIdx > 0 {
 				s.activeIdx--
 				s.redrawUI()
@@ -571,7 +643,9 @@ func (s *Session) handleKey(kb []byte) {
 			s.popup = popupDismissed
 			s.renderer.Clear(&s.outBuf)
 			s.ghostTail = ""
-			// fall through: Esc still reaches the shell
+			// KEY: the shell must not see this Esc: readline would take it as
+			// the Meta prefix of the next key (Up then types "[A").
+			return
 		case bytes.Equal(kb, []byte("\r")) || bytes.Equal(kb, []byte{0x03}):
 			s.popup = popupHidden
 			// fall through to forwarding
@@ -582,7 +656,12 @@ func (s *Session) handleKey(kb []byte) {
 	}
 
 	// forward to the shell
-	if isCursorNavigation(kb) {
+	//
+	// KEY: a line recalled from history opens no popup, or the popup would
+	// capture the next Up/Down and history would stop at that line.
+	s.noPopup = isHistoryKey(kb)
+	s.needRepaint = false
+	if isCursorNavigation(kb) && !s.noPopup {
 		s.renderer.ClearGhost(&s.outBuf)
 	} else {
 		s.renderer.Clear(&s.outBuf)
@@ -742,7 +821,7 @@ func (s *Session) acceptRanked(idx int) {
 
 func (s *Session) recordUsage() {
 	line := s.tracker.State().Command
-	if strings.TrimSpace(line) == "" {
+	if s.usage == nil || strings.TrimSpace(line) == "" {
 		return
 	}
 	s.usage.RecordExecution(line, s.tracker.CWD())
@@ -828,6 +907,7 @@ func (s *Session) applyResponse(res suggestResponse) {
 	s.ranked = res.completion.Suggestions
 	s.argHint = res.completion.ArgumentDescription
 	s.activeIdx = 0
+	s.navigated = false
 	if len(s.ranked) == 0 {
 		s.ghostTail = s.histTail(res.typed)
 		if s.ghostTail == "" {
@@ -886,11 +966,8 @@ func (s *Session) redrawUI() {
 	}
 
 	// popup half (popup + hybrid)
-	if mode != render.GhostUI && len(s.ranked) > 0 && s.popup != popupDismissed && s.popup != popupHidden {
-		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint)
-	} else if mode != render.GhostUI && len(s.ranked) > 0 && s.popup == popupHidden {
-		// fresh results re-arm the popup
-		s.popup = popupVisible
+	if mode != render.GhostUI && len(s.ranked) > 0 && s.popup != popupDismissed && !s.noPopup {
+		s.popup = popupVisible // fresh results re-arm the popup
 		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint)
 	} else if len(s.ranked) == 0 {
 		s.renderer.Clear(&s.outBuf)
@@ -943,6 +1020,15 @@ func editOff(m *editState) int {
 func isGhostAccept(kb []byte) bool {
 	switch string(kb) {
 	case "\x1b[C", "\x1bOC", "\x1b[F", "\x1bOF", "\x1b[4~", "\x05":
+		return true
+	}
+	return false
+}
+
+// isHistoryKey: the shells' keys for walking history.
+func isHistoryKey(kb []byte) bool {
+	switch string(kb) {
+	case "\x1b[A", "\x1b[B", "\x1bOA", "\x1bOB", "\x10", "\x0e": // Up, Down, Ctrl-P, Ctrl-N
 		return true
 	}
 	return false

@@ -22,7 +22,11 @@ pub const Attr = struct {
     is_24bit: bool = false,
 };
 
-/// Cell is one screen cell. Content 0 marks the right half of a wide char.
+/// wide_tail is the content of the right half of a wide char (no real code
+/// point); 0 is a blank.
+pub const wide_tail: u21 = std.math.maxInt(u21);
+
+/// Cell is one screen cell.
 pub const Cell = struct {
     ch: u21 = 0,
     attr: Attr = .{},
@@ -49,6 +53,13 @@ pub const Screen = struct {
 
     alt_screen: bool,
     saved_main: ?*Screen, // main screen snapshot while alt is active
+
+    /// known is the first row whose content the grid really holds: a taller
+    /// terminal pulls scrollback lines in above it that wis never saw. Rows
+    /// above it must not be covered, since they could not be repainted.
+    known: usize = 0,
+    /// scrolled_off: rows left at the top, so a resize can bring some back.
+    scrolled_off: bool = false,
 
     // scroll region
     top: usize,
@@ -156,21 +167,128 @@ pub const Screen = struct {
         return s.cells[@intCast(row)][@intCast(col)];
     }
 
-    /// Resize re-allocates the grid (upstream behavior: content is not
-    /// reflowed; the wrapped shell repaints after SIGWINCH anyway).
-    pub fn resize(s: *Screen, rows_in: usize, cols_in: usize) Allocator.Error!void {
+    /// Resize changes the geometry the way terminals do: wrapped lines reflow,
+    /// and rows that no longer fit leave at the top. It returns how many rows
+    /// the cursor moved.
+    ///
+    /// KEY: the cursor's own line keeps its rows (cut at the new width). The
+    /// shell redraws it after SIGWINCH by moving relative to its OLD layout.
+    pub fn resize(s: *Screen, rows_in: usize, cols_in: usize) Allocator.Error!i64 {
+        const n_rows = @max(rows_in, 1);
+        const n_cols = @max(cols_in, 1);
+        s.saved_row = @min(s.saved_row, n_rows - 1);
+        s.saved_col = @min(s.saved_col, n_cols - 1);
+        if (s.alt_screen) {
+            if (s.saved_main) |m| _ = try m.resize(n_rows, n_cols);
+            try s.regrid(n_rows, n_cols); // full-screen apps repaint themselves
+            s.cur_row = @min(s.cur_row, n_rows - 1);
+            s.cur_col = @min(s.cur_col, n_cols - 1);
+            return 0;
+        }
+
+        var first = s.cur_row;
+        var last = s.cur_row;
+        while (first > 0 and s.wrapped[first - 1]) first -= 1;
+        while (last < s.grid_rows - 1 and s.wrapped[last]) last += 1;
+        var end = last;
+        for (last + 1..s.grid_rows) |r| {
+            if (trimBlank(s.cells[r]).len > 0) end = r;
+        }
+
+        const Row = struct { cells: []const Cell, wraps: bool };
+        var arena_state = std.heap.ArenaAllocator.init(s.alloc);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        var grid: std.ArrayListUnmanaged(Row) = .empty;
+        var cur: usize = 0;
+        var known: usize = 0;
+        var r: usize = 0;
+        while (r <= end) {
+            if (r == s.known) known = grid.items.len;
+            if (r >= first and r <= last) {
+                if (r == s.cur_row) cur = grid.items.len;
+                const kept = try arena.dupe(Cell, s.cells[r][0..@min(n_cols, s.grid_cols)]);
+                try grid.append(arena, .{ .cells = kept, .wraps = s.wrapped[r] });
+                r += 1;
+                continue;
+            }
+            var joined: std.ArrayListUnmanaged(Cell) = .empty;
+            while (true) {
+                try joined.appendSlice(arena, trimBlank(s.cells[r]));
+                const more = s.wrapped[r] and r < end;
+                r += 1;
+                if (!more) break;
+            }
+            var line: []const Cell = joined.items;
+            while (line.len > n_cols) {
+                // a wide char never splits across rows
+                const n = if (line[n_cols].ch == wide_tail and n_cols > 1) n_cols - 1 else n_cols;
+                try grid.append(arena, .{ .cells = line[0..n], .wraps = true });
+                line = line[n..];
+            }
+            try grid.append(arena, .{ .cells = line, .wraps = false });
+        }
+
+        const drop = @min(grid.items.len -| n_rows, cur);
+        const before = s.curRowI();
+        try s.regrid(n_rows, n_cols);
+        for (grid.items[drop..], 0..) |row, i| {
+            if (i == n_rows) break;
+            @memcpy(s.cells[i][0..row.cells.len], row.cells);
+            s.wrapped[i] = row.wraps;
+        }
+        s.known = known -| drop;
+        s.scrolled_off = s.scrolled_off or drop > 0;
+        s.cur_row = cur - drop;
+        s.cur_col = @min(s.cur_col, n_cols - 1);
+        return s.curRowI() - before;
+    }
+
+    /// regrid replaces the grid with a blank one of the given geometry.
+    fn regrid(s: *Screen, n_rows: usize, n_cols: usize) Allocator.Error!void {
         s.freeGrid();
-        s.grid_rows = rows_in;
-        s.grid_cols = cols_in;
-        try s.allocGrid();
+        s.grid_rows = n_rows;
+        s.grid_cols = n_cols;
         s.top = 0;
-        s.bottom = s.grid_rows - 1;
-        if (s.cur_row >= s.grid_rows) {
-            s.cur_row = s.grid_rows - 1;
+        s.bottom = n_rows - 1;
+        try s.allocGrid();
+    }
+
+    /// Shift moves the whole grid n rows down (up when negative) to line it
+    /// up with the terminal; rows entering at the top are unknown.
+    pub fn shift(s: *Screen, n: i64) Allocator.Error!void {
+        const old = s.cells;
+        const old_wrapped = s.wrapped;
+        try s.allocGrid();
+        for (old, 0..) |row, r| {
+            const to = @as(i64, @intCast(r)) + n;
+            if (to >= 0 and to < s.grid_rows) {
+                @memcpy(s.cells[@intCast(to)], row);
+                s.wrapped[@intCast(to)] = old_wrapped[r];
+            }
+            s.alloc.free(row);
         }
-        if (s.cur_col >= s.grid_cols) {
-            s.cur_col = s.grid_cols - 1;
+        s.alloc.free(old);
+        s.alloc.free(old_wrapped);
+        s.known = @intCast(clamp(@as(i64, @intCast(s.known)) + n, 0, @intCast(s.grid_rows)));
+        s.cur_row = @intCast(clamp(s.curRowI() + n, 0, @as(i64, @intCast(s.grid_rows)) - 1));
+    }
+
+    /// Repaint appends the bytes that make the terminal show the known rows.
+    pub fn repaint(s: *const Screen, alloc: Allocator, out: *std.ArrayList(u8)) Allocator.Error!void {
+        try out.appendSlice(alloc, "\x1b[?7l"); // a resize mid-paint must not wrap rows
+        for (s.known..s.grid_rows) |r| {
+            const row = try s.rowANSI(r, 0, s.grid_cols);
+            defer s.alloc.free(row);
+            try out.print(alloc, "\x1b[{d};1H\x1b[2K{s}", .{ r + 1, row });
         }
+        try out.print(alloc, "\x1b[?7h\x1b[{d};{d}H", .{ s.cur_row + 1, @min(s.cur_col, s.grid_cols - 1) + 1 });
+    }
+
+    fn trimBlank(cells: []const Cell) []const Cell {
+        var n = cells.len;
+        while (n > 0 and cells[n - 1].ch == 0) n -= 1;
+        return cells[0..n];
     }
 
     const StepResult = struct {
@@ -229,7 +347,7 @@ pub const Screen = struct {
                 return .{ .n = 1, .consumed = true };
             },
             '\t' => {
-                const nt = 8 - s.cur_col % 8;
+                const nt = @min(8 - s.cur_col % 8, s.grid_cols - 1 -| s.cur_col); // tabs stop at the last column
                 for (0..nt) |_| {
                     s.put(' ');
                 }
@@ -473,55 +591,38 @@ pub const Screen = struct {
                 .alloc = s.alloc,
                 .grid_rows = s.grid_rows,
                 .grid_cols = s.grid_cols,
-                .cells = &.{},
-                .wrapped = &.{},
-                .cur_row = 0,
-                .cur_col = 0,
+                .cells = s.cells,
+                .wrapped = s.wrapped,
+                .cur_row = s.cur_row,
+                .cur_col = s.cur_col,
                 .saved_row = 0,
                 .saved_col = 0,
                 .visible = true,
                 .alt_screen = false,
                 .saved_main = null,
+                .known = s.known,
+                .scrolled_off = s.scrolled_off,
                 .top = 0,
                 .bottom = s.grid_rows - 1,
             };
-            // Go snapshots by aliasing the live row buffers and then wiping
-            // them with eraseDisplay(2) — the restored "main screen" is blank
-            // rows with wrapped=false. Reproduce that observable state with
-            // owned memory instead of aliased buffers.
-            try backup.allocGrid();
-            for (backup.cells) |*row| @memset(row.*, Cell{});
-            @memset(backup.wrapped, false);
-            backup.cur_row = s.cur_row;
-            backup.cur_col = s.cur_col;
+            try s.allocGrid(); // the snapshot keeps the main grid
             s.saved_main = backup;
             s.alt_screen = true;
-            s.eraseDisplay(2);
             s.cur_row = 0;
             s.cur_col = 0;
         } else {
             s.alt_screen = false;
             if (s.saved_main) |m| {
                 s.saved_main = null;
-                if (m.grid_rows == s.grid_rows and m.grid_cols == s.grid_cols) {
-                    // free the alt grid, adopt the snapshot grid wholesale
-                    s.freeGrid();
-                    s.cells = m.cells;
-                    s.wrapped = m.wrapped;
-                    s.cur_row = m.cur_row;
-                    s.cur_col = m.cur_col;
-                    s.alloc.destroy(m); // shell only; grid ownership moved to s
-                } else {
-                    // Go would restore a mismatched grid and panic on the next
-                    // indexed access; fall back to a blank grid of the live
-                    // geometry instead.
-                    s.freeGrid();
-                    m.freeGrid();
-                    s.alloc.destroy(m);
-                    try s.allocGrid();
-                    s.cur_row = 0;
-                    s.cur_col = 0;
-                }
+                // resize() keeps the snapshot at the live geometry
+                s.freeGrid();
+                s.cells = m.cells;
+                s.wrapped = m.wrapped;
+                s.known = m.known;
+                s.scrolled_off = m.scrolled_off;
+                s.cur_row = m.cur_row;
+                s.cur_col = m.cur_col;
+                s.alloc.destroy(m); // shell only; grid ownership moved to s
             }
         }
     }
@@ -638,9 +739,9 @@ pub const Screen = struct {
         }
         s.cells[s.cur_row][s.cur_col] = Cell{ .ch = r, .attr = s.cur_attr };
         if (w == 2 and s.cur_col + 1 < s.grid_cols) {
-            s.cells[s.cur_row][s.cur_col + 1] = Cell{}; // wide continuation
+            s.cells[s.cur_row][s.cur_col + 1] = Cell{ .ch = wide_tail };
         }
-        s.cur_col += 1;
+        s.cur_col += w;
     }
 
     fn eraseDisplay(s: *Screen, mode: i64) void {
@@ -659,10 +760,12 @@ pub const Screen = struct {
                 }
                 s.eraseLine(1);
             },
-            2, 3 => { // whole screen (+ scrollback, same for us)
+            2, 3 => { // whole screen (3: + scrollback)
                 for (0..s.grid_rows) |r| {
                     s.clearRow(r);
                 }
+                s.known = 0;
+                if (mode == 3) s.scrolled_off = false;
             },
             else => {},
         }
@@ -714,6 +817,10 @@ pub const Screen = struct {
         s.cells[s.bottom] = fallen;
         @memset(s.cells[s.bottom], Cell{});
         s.wrapped[s.bottom] = false;
+        if (s.top == 0) {
+            s.scrolled_off = true;
+            s.known -|= 1;
+        }
     }
 
     fn scrollDown(s: *Screen) void {
@@ -828,9 +935,10 @@ pub const Screen = struct {
         var c = from;
         while (c < to) : (c += 1) {
             const cell = s.cells[row][c];
+            if (cell.ch == wide_tail) continue;
             if (cell.ch == 0) {
-                // wide continuation OR never-written blank: renders as one
-                // blank column only when squeezed between written cells.
+                // never-written blank: renders as one blank column only when
+                // squeezed between written cells.
                 if (c > from and s.cells[row][c - 1].ch != 0 and c + 1 < to and s.cells[row][c + 1].ch != 0) {
                     try b.append(s.alloc, ' ');
                 }
@@ -854,37 +962,56 @@ pub const Screen = struct {
         return s.rowRange(row, 0, @intCast(last + 1));
     }
 
-    /// RowANSI serializes one row's cells with the SGR codes needed to repaint
-    /// it verbatim (used to restore what a popup covered). Caller owns.
-    pub fn rowANSI(s: *const Screen, row: usize) Allocator.Error![]u8 {
-        var b: std.ArrayListUnmanaged(u8) = .empty;
+    /// RowANSI serializes the cells [from, to) of one row with the SGR codes
+    /// needed to repaint them verbatim, starting at column from. Caller owns.
+    ///
+    /// KEY: blanks are erased (ECH) and skipped, never omitted: dropping them
+    /// slides the rest of the row left. ECH also keeps the terminal's own
+    /// soft-wrap flag, which a whole-line erase clears.
+    pub fn rowANSI(s: *const Screen, row: usize, from: usize, to: usize) Allocator.Error![]u8 {
+        var b: std.ArrayList(u8) = .empty;
         errdefer b.deinit(s.alloc);
         var last = Attr{};
-        var wrote = false;
-        for (0..s.grid_cols) |c| {
-            const cell = s.cells[row][c];
-            if (cell.ch == 0) {
-                continue;
+        var blanks: usize = 0;
+        for (s.cells[row][from..@min(to, s.grid_cols)]) |cell| {
+            if (cell.ch == wide_tail) continue;
+            const restyle = !std.meta.eql(cell.attr, last);
+            if (blanks > 0 and (restyle or cell.ch != 0)) {
+                try b.print(s.alloc, "\x1b[{d}X\x1b[{d}C", .{ blanks, blanks });
+                blanks = 0;
             }
-            if (wrote and !std.meta.eql(cell.attr, last)) {
+            if (restyle) {
                 try sgrFor(s.alloc, &b, cell.attr);
+                last = cell.attr;
+            }
+            if (cell.ch == 0) {
+                blanks += 1;
+                continue;
             }
             var enc: [4]u8 = undefined;
             const n = encodeRune(cell.ch, &enc);
             try b.appendSlice(s.alloc, enc[0..n]);
-            last = cell.attr;
-            wrote = true;
         }
-        if (wrote) {
-            try b.appendSlice(s.alloc, "\x1b[0m");
-        }
+        if (blanks > 0) try b.print(s.alloc, "\x1b[{d}X\x1b[{d}C", .{ blanks, blanks });
+        if (!std.meta.eql(last, Attr{})) try b.appendSlice(s.alloc, "\x1b[0m");
         return b.toOwnedSlice(s.alloc);
+    }
+
+    pub const Span = struct { from: usize, to: usize };
+
+    /// WideSpan widens [from, to) so it never cuts a wide char in half.
+    pub fn wideSpan(s: *const Screen, row: usize, from: usize, to: usize) Span {
+        const cut_left = s.cellAt(@intCast(row), @intCast(from)).ch == wide_tail;
+        const cut_right = s.cellAt(@intCast(row), @intCast(to)).ch == wide_tail;
+        return .{ .from = from - @intFromBool(cut_left), .to = to + @intFromBool(cut_right) };
     }
 };
 
-fn sgrFor(alloc: Allocator, b: *std.ArrayListUnmanaged(u8), a: Attr) Allocator.Error!void {    var parts: [6][]const u8 = undefined;
-    var nparts: usize = 0;
-    var num_buf: [3][32]u8 = undefined; // fg, bg, plus spare
+fn sgrFor(alloc: Allocator, b: *std.ArrayListUnmanaged(u8), a: Attr) Allocator.Error!void {
+    var parts: [7][]const u8 = undefined;
+    parts[0] = "0"; // drop the previous cell's attributes first
+    var nparts: usize = 1;
+    var num_buf: [3][32]u8 = undefined; // indexed by nparts: fg, bg
     if (a.has_fg) {
         if (a.is_24bit) {
             parts[nparts] = std.fmt.bufPrint(&num_buf[nparts], "38;2;{d};{d};{d}", .{
@@ -920,10 +1047,6 @@ fn sgrFor(alloc: Allocator, b: *std.ArrayListUnmanaged(u8), a: Attr) Allocator.E
     if (a.inverse) {
         parts[nparts] = "7";
         nparts += 1;
-    }
-    if (nparts == 0) {
-        try b.appendSlice(alloc, "\x1b[0m");
-        return;
     }
     try b.appendSlice(alloc, "\x1b[");
     for (parts[0..nparts], 0..) |p, i| {

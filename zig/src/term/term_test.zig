@@ -126,10 +126,9 @@ test "row ansi repaints attrs" {
         "\x1b[31mred\x1b[0m plain",
     });
     defer tr.destroy();
-    const row = try tr.rowANSI(tr.state().cursor_row);
+    const row = try tr.screen().rowANSI(tr.state().cursor_row, 0, tr.screen().cols());
     defer testing.allocator.free(row);
-    const has_color = std.mem.indexOf(u8, row, "\x1b[38;5;1mred") != null or
-        std.mem.indexOf(u8, row, "\x1b[31mred") != null;
+    const has_color = std.mem.indexOf(u8, row, "38;5;1mred") != null;
     try testing.expect(has_color); // row ansi lost color
     try testing.expect(std.mem.indexOf(u8, row, "plain") != null); // row ansi lost text
 }
@@ -286,4 +285,65 @@ test {
     _ = ansi;
     _ = vt;
     _ = tracker_mod;
+}
+
+fn expectRows(s: *vt.Screen, want: []const []const u8) !void {
+    for (0..s.rows()) |r| {
+        const text = try s.rowText(r);
+        defer testing.allocator.free(text);
+        try testing.expectEqualStrings(if (r < want.len) want[r] else "", text);
+    }
+}
+
+test "resize reflows wrapped lines" {
+    const s = try vt.Screen.create(testing.allocator, 6, 10);
+    defer s.destroy();
+    try s.feed("abcdefghijkl\r\nxy\r\n$ cmd");
+    try testing.expectEqual(@as(i64, 0), try s.resize(6, 6));
+    try expectRows(s, &.{ "abcdef", "ghijkl", "xy", "$ cmd" });
+    try testing.expectEqual(@as(i64, -1), try s.resize(6, 20));
+    try expectRows(s, &.{ "abcdefghijkl", "xy", "$ cmd" });
+    _ = try s.resize(2, 20);
+    try expectRows(s, &.{ "xy", "$ cmd" });
+    try testing.expect(s.scrolled_off);
+}
+
+test "resize keeps the cursor line's rows for the shell's redraw" {
+    const s = try vt.Screen.create(testing.allocator, 6, 10);
+    defer s.destroy();
+    try s.feed("$ 123456789012");
+    _ = try s.resize(6, 5);
+    try expectRows(s, &.{ "$ 123", "9012" });
+    try testing.expectEqual(vt.CursorPos{ .row = 1, .col = 4 }, s.cursor());
+}
+
+test "shift marks the rows it never saw as unknown" {
+    const s = try vt.Screen.create(testing.allocator, 6, 10);
+    defer s.destroy();
+    try s.feed("one\r\ntwo");
+    try s.shift(3);
+    try expectRows(s, &.{ "", "", "", "one", "two" });
+    try testing.expectEqual(@as(usize, 3), s.known);
+    try s.feed("\r\n\r\n");
+    try testing.expectEqual(@as(usize, 2), s.known);
+    try s.feed("\x1b[2J");
+    try testing.expectEqual(@as(usize, 0), s.known);
+}
+
+test "alternate screen restores the main screen, resized or not" {
+    const s = try vt.Screen.create(testing.allocator, 4, 10);
+    defer s.destroy();
+    try s.feed("abcdefgh\r\n$ vi\x1b[?1049hfull\x1b[2Jscreen");
+    _ = try s.resize(4, 5);
+    try s.feed("\x1b[?1049l");
+    try expectRows(s, &.{ "abcde", "fgh", "$ vi" });
+}
+
+test "wide chars take two cells" {
+    const s = try vt.Screen.create(testing.allocator, 3, 8);
+    defer s.destroy();
+    try s.feed("日本x");
+    try testing.expectEqual(@as(usize, 5), s.cursor().col);
+    try s.feed("\r\n日本語日本");
+    try expectRows(s, &.{ "日本x", "日本語日", "本" });
 }

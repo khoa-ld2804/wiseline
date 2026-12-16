@@ -6,6 +6,7 @@ const std = @import("std");
 const render = @import("render.zig");
 const ansi = @import("term/ansi.zig");
 const tracker_mod = @import("term/tracker.zig");
+const vt = @import("term/vt.zig");
 const spec = @import("spec/model.zig");
 
 const testing = std.testing;
@@ -86,7 +87,7 @@ test "drawGhost: masks control characters" {
 // ---- placement ----
 
 test "placePopup: below when there is room" {
-    const p = render.placePopup(5, 5, 5, 24, 7);
+    const p = render.placePopup(5, 5, 24, 7);
     try testing.expect(!p.above);
     try testing.expectEqual(@as(i64, 7), p.max_rows);
 }
@@ -94,13 +95,13 @@ test "placePopup: below when there is room" {
 test "placePopup: flips above when more room above" {
     // 5-row terminal, command on the last row, prompt starting at row 2:
     // nothing below, 2 rows above.
-    const p = render.placePopup(4, 2, 4, 5, 7);
+    const p = render.placePopup(2, 4, 5, 7);
     try testing.expect(p.above);
     try testing.expectEqual(@as(i64, 2), p.max_rows);
 }
 
 test "placePopup: clamps to rows below when below wins" {
-    const p = render.placePopup(0, 0, 0, 5, 7); // 4 below, 0 above
+    const p = render.placePopup(0, 0, 5, 7); // 4 below, 0 above
     try testing.expect(!p.above);
     try testing.expectEqual(@as(i64, 4), p.max_rows);
 }
@@ -170,8 +171,7 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
     defer tr.destroy();
 
     // Long command wrapping across rows 0-2, cursor parked at the prompt end
-    // (row 0): the popup below covers rows 1-7, two of which hold text —
-    // exactly what Clear must repaint.
+    // (row 0): the popup goes below the whole command.
     var long_cmd: [256]u8 = undefined;
     long_cmd[0] = 'g';
     long_cmd[1] = 'i';
@@ -196,7 +196,7 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
     };
 
     try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
-    try testing.expect(r.popupDrawnForTest());
+    try testing.expect(r.popupVisible());
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[?25l") != null); // CursorHide
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[s") != null); // SCOSave
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[0m│") != null); // box border
@@ -213,9 +213,82 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
     var out3: std.ArrayList(u8) = .empty;
     defer out3.deinit(alloc);
     try r.drawPopup(alloc, &out3, tr, &.{}, 0, null);
-    try testing.expect(!r.popupDrawnForTest());
-    try testing.expect(std.mem.indexOf(u8, out3.items, "\x1b[2K") != null); // erase line
-    try testing.expect(std.mem.indexOf(u8, out3.items, "xxxxx") != null); // underlay repainted
+    try testing.expect(!r.popupVisible());
+    try testing.expect(out3.items.len > 0); // underlay repainted
+}
+
+// The real terminal is a second screen that also receives what the renderer
+// draws. An open popup never touches the prompt or the command, and closing
+// it leaves the terminal exactly as it was.
+fn expectNoTrace(cols: usize, output: []const u8, n: usize) !void {
+    const tr = try Tracker.create(alloc, 24, cols);
+    defer tr.destroy();
+    const real = try vt.Screen.create(alloc, 24, cols);
+    defer real.destroy();
+    try feedTracker(tr, &.{output});
+    try real.feed(output);
+
+    const names = [_][]const u8{ "item0", "item1", "item2", "item3", "item4", "item5", "item6" };
+    var items: [names.len]spec.Suggestion = undefined;
+    for (names, 0..) |name, i| items[i] = suggestion(name, "About this entry", .subcommand);
+
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try r.drawPopup(alloc, &out, tr, items[0..n], 0, null);
+    try testing.expect(r.popupVisible());
+    try real.feed(out.items);
+    const region = tr.popupRegion();
+    var covered: usize = 0;
+    for (0..24) |row| {
+        if (std.meta.eql(rowHash(real, row), rowHash(tr.screen(), row))) continue;
+        covered += 1;
+        try testing.expect(row < region.first or row > region.last);
+    }
+    try testing.expect(covered > 0);
+
+    out.clearRetainingCapacity();
+    try r.clear(alloc, &out);
+    try real.feed(out.items);
+    for (0..24) |row| try testing.expectEqual(rowHash(tr.screen(), row), rowHash(real, row));
+}
+
+fn rowHash(s: *const vt.Screen, row: usize) u64 {
+    var h = std.hash.Wyhash.init(0);
+    for (0..s.cols()) |c| std.hash.autoHash(&h, s.cellAt(@intCast(row), @intCast(c)));
+    return h.final();
+}
+
+fn repeat(comptime s: []const u8, comptime n: usize) *const [s.len * n]u8 {
+    return comptime blk: {
+        var buf: [s.len * n]u8 = undefined;
+        for (0..n) |i| @memcpy(buf[i * s.len ..][0..s.len], s);
+        const done = buf;
+        break :blk &done;
+    };
+}
+
+test "popup leaves no trace" {
+    const ps = "\x1b]6973;PS\x07";
+    const pe = "\x1b]6973;PE\x07";
+    const prompt = ps ++ "\x1b[32mkhoa@pc\x1b[0m:~$ " ++ pe;
+    const full = repeat("line of output\r\n", 40);
+    const long = "git " ++ repeat("x", 80);
+    const cases = [_]struct { cols: usize, output: []const u8 }{
+        .{ .cols = 80, .output = prompt ++ "git " }, // room below
+        .{ .cols = 80, .output = full ++ prompt ++ "git " }, // last row
+        .{ .cols = 80, .output = repeat("x\r\n", 17) ++ prompt ++ "git " }, // a few rows below
+        .{ .cols = 80, .output = full ++ "a\tbb\tccc\r\n\x1b[1;31mred\x1b[0m x\r\n日本語日本語日本語日本語日本語\r\n\x1b[1mbold\x1b[22m thin\r\n" ++ prompt ++ "git " },
+        .{ .cols = 60, .output = full ++ prompt ++ long ++ " " }, // wrapped command
+        .{ .cols = 60, .output = prompt ++ long ++ " " },
+        .{ .cols = 60, .output = prompt ++ long ++ "\r\x1b[A" }, // cursor mid-command
+        .{ .cols = 80, .output = full ++ ps ++ "~/Projects\r\n> " ++ pe ++ "git " }, // two-line prompt
+        .{ .cols = 34, .output = full ++ prompt ++ "git " }, // narrow
+    };
+    for (cases) |c| {
+        for (1..8) |n| try expectNoTrace(c.cols, c.output, n);
+    }
 }
 
 fn drawItems(cols: u16, n: usize, cursor: isize, out: *std.ArrayList(u8)) !void {
@@ -300,7 +373,7 @@ test "drawPopup: too-small terminal draws nothing" {
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
     try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
     try testing.expectEqual(@as(usize, 0), out.items.len);
-    try testing.expect(!r.popupDrawnForTest());
+    try testing.expect(!r.popupVisible());
 }
 
 test "drawPopup: ghost mode never draws the box" {
@@ -319,7 +392,7 @@ test "drawPopup: ghost mode never draws the box" {
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
     try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
     try testing.expectEqual(@as(usize, 0), out.items.len);
-    try testing.expect(!r.popupDrawnForTest());
+    try testing.expect(!r.popupVisible());
 }
 
 test "clear with nothing drawn writes nothing" {

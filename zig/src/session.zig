@@ -189,6 +189,8 @@ pub const Session = struct {
     hist_rev: i64 = 0,
 
     popup: PopupMode = .hidden,
+    navigated: bool = false, // the user moved into the popup list with next_suggestion
+    no_popup: bool = false, // until the next key: a recalled line or a resize
     submitting: bool = false,
     await_echo: bool = false,
     echo_model: ?EditState = null,
@@ -204,6 +206,12 @@ pub const Session = struct {
     exit_code: i32 = -1,
 
     debug_fd: c_int = -2, // -2 unopened, -1 open failed
+
+    // resize recovery
+    need_sync: bool = false, // ask the terminal for its cursor row at the next prompt
+    need_repaint: bool = false, // leftovers of a popup that was open during the resize
+    cursor_queries: usize = 0, // unanswered cursor reports
+    query_row: i64 = 0, // the model's cursor row at the latest query
 
     /// Output staging: the renderer writes erase/draw sequences here,
     /// flushed to stdout once per loop iteration (Go `outBuf bytes.Buffer`).
@@ -392,10 +400,8 @@ pub const Session = struct {
                 // resize passthrough
                 if (platform.Terminal.getSize()) |ws| {
                     if (s.child) |*ch| ch.resize(ws) catch {};
-                    s.tracker.resize(ws.rows, ws.cols) catch {};
+                    s.resize(ws.rows, ws.cols);
                 } else |_| {}
-                s.renderer.clear(s.alloc, &s.out) catch {};
-                s.writeBuf();
             }
 
             // Engine published from the background builder; from here on
@@ -407,6 +413,7 @@ pub const Session = struct {
 
             // suggestion work first so its UI bytes flush in the same write.
             s.maybeRequest();
+            s.syncCursor();
             s.writeBuf();
 
             if (s.exit_code >= 0) {
@@ -445,9 +452,7 @@ pub const Session = struct {
                 if (platform.Terminal.getSize()) |ws| {
                     if (last_size.cols != 0 and (ws.cols != last_size.cols or ws.rows != last_size.rows)) {
                         if (s.child) |*ch| ch.resize(ws) catch {};
-                        s.tracker.resize(ws.rows, ws.cols) catch {};
-                        s.renderer.clear(s.alloc, &s.out) catch {};
-                        s.writeBuf();
+                        s.resize(ws.rows, ws.cols);
                     }
                     last_size = ws;
                 } else |_| {}
@@ -481,6 +486,7 @@ pub const Session = struct {
 
             // suggestion work first so its UI bytes flush in the same write.
             s.maybeRequest();
+            s.syncCursor();
             s.writeBuf();
 
             {
@@ -613,8 +619,64 @@ pub const Session = struct {
         // Go keeps promptEnd (`_ = promptEnd`) — nothing acts on it yet.
     }
 
+    /// resize follows a terminal size change.
+    ///
+    /// KEY: the terminal reflowed its content before we hear about it, so a
+    /// popup that was open may have wrapped and its rows moved: it can't be
+    /// erased in place, the screen is repainted from the model instead.
+    fn resize(s: *Session, rows: usize, cols: usize) void {
+        // The model knows every visible row unless scrollback rows come back
+        // in; narrowing only pushes rows out.
+        const scr = s.tracker.screen();
+        const all_known = !scr.scrolled_off or (cols < scr.cols() and rows <= scr.rows());
+        s.renderer.clearGhost(s.alloc, &s.out) catch {};
+        s.need_repaint = s.need_repaint or s.renderer.popupVisible();
+        s.renderer.forgetPopup(s.alloc);
+        s.popup = .hidden;
+        s.no_popup = true; // no flicker while the window is being dragged
+        s.tracker.resize(rows, cols) catch {};
+        if (all_known and s.need_repaint) {
+            s.tracker.screen().repaint(s.alloc, &s.out) catch {};
+        }
+        s.need_sync = true; // always: a new query voids the replies still under way
+    }
+
+    /// syncCursor asks the terminal where its cursor really is. Terminals
+    /// differ in what a resize scrolls, and a wrong row makes the popup cover
+    /// the wrong lines. Only at a prompt: a running program may own the
+    /// replies.
+    fn syncCursor(s: *Session) void {
+        if (!s.need_sync or s.tracker.terminalAppActive() or !s.tracker.hasPromptAnchor()) {
+            return;
+        }
+        s.need_sync = false;
+        s.cursor_queries += 1;
+        s.query_row = @intCast(s.tracker.state().cursor_row);
+        s.out.appendSlice(s.alloc, "\x1b[6n") catch {};
+    }
+
+    /// takeCursorReport consumes the reply to syncCursor from the key stream.
+    fn takeCursorReport(s: *Session, tick: Allocator, kb: []const u8) []const u8 {
+        if (s.cursor_queries == 0) {
+            return kb;
+        }
+        const rep = findCursorReport(kb) orelse return kb;
+        s.cursor_queries -= 1;
+        if (s.cursor_queries == 0) { // older replies describe an older size
+            s.tracker.syncRow(rep.row - 1 - s.query_row) catch {};
+            if (s.need_repaint) {
+                s.tracker.screen().repaint(s.alloc, &s.out) catch {};
+            }
+        }
+        return std.mem.concat(tick, u8, &.{ kb[0..rep.start], kb[rep.end..] }) catch "";
+    }
+
     /// handleKeys processes one stdin chunk.
-    fn handleKeys(s: *Session, tick: Allocator, kb: []const u8) void {
+    fn handleKeys(s: *Session, tick: Allocator, chunk: []const u8) void {
+        const kb = s.takeCursorReport(tick, chunk);
+        if (kb.len == 0) {
+            return;
+        }
         if (s.tracker.terminalAppActive()) {
             // Full-screen app owns the terminal: raw passthrough.
             s.writePty(kb);
@@ -645,12 +707,13 @@ pub const Session = struct {
         // popup bindings while visible
         if (s.popup == .visible) {
             if (s.cfg.bindings.matches("next_suggestion", kb)) {
+                s.navigated = true;
                 if (s.ranked.len > 0 and s.active_idx < s.ranked.len - 1) {
                     s.active_idx += 1;
                     s.redrawUI();
                 }
                 return;
-            } else if (s.cfg.bindings.matches("previous_suggestion", kb)) {
+            } else if (s.navigated and s.cfg.bindings.matches("previous_suggestion", kb)) {
                 if (s.active_idx > 0) {
                     s.active_idx -= 1;
                     s.redrawUI();
@@ -666,7 +729,9 @@ pub const Session = struct {
                 s.popup = .dismissed;
                 s.renderer.clear(s.alloc, &s.out) catch {};
                 s.ghost_tail = "";
-                // fall through: Esc still reaches the shell
+                // KEY: the shell must not see this Esc: readline would take it
+                // as the Meta prefix of the next key (Up then types "[A").
+                return;
             } else if (std.mem.eql(u8, kb, "\r") or (kb.len == 1 and kb[0] == 0x03)) {
                 s.popup = .hidden;
                 // fall through to forwarding
@@ -677,7 +742,12 @@ pub const Session = struct {
         }
 
         // forward to the shell
-        if (isCursorNavigation(kb)) {
+        //
+        // KEY: a line recalled from history opens no popup, or the popup would
+        // capture the next Up/Down and history would stop at that line.
+        s.no_popup = isHistoryKey(kb);
+        s.need_repaint = false;
+        if (isCursorNavigation(kb) and !s.no_popup) {
             s.renderer.clearGhost(s.alloc, &s.out) catch {};
         } else {
             s.renderer.clear(s.alloc, &s.out) catch {};
@@ -994,6 +1064,7 @@ pub const Session = struct {
         s.ranked = res.completion.suggestions;
         s.arg_hint = res.completion.argument_description;
         s.active_idx = 0;
+        s.navigated = false;
         if (s.ranked.len == 0) {
             s.ghost_tail = s.histTail(arena, res.typed) orelse "";
             if (s.ghost_tail.len == 0) {
@@ -1074,11 +1145,8 @@ pub const Session = struct {
         }
 
         // popup half (popup + hybrid)
-        if (mode != .ghost and s.ranked.len > 0 and s.popup == .visible) {
-            s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint) catch {};
-        } else if (mode != .ghost and s.ranked.len > 0 and s.popup == .hidden) {
-            // fresh results re-arm the popup
-            s.popup = .visible;
+        if (mode != .ghost and s.ranked.len > 0 and s.popup != .dismissed and !s.no_popup) {
+            s.popup = .visible; // fresh results re-arm the popup
             s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint) catch {};
         } else if (s.ranked.len == 0) {
             s.renderer.clear(s.alloc, &s.out) catch {};
@@ -1573,6 +1641,31 @@ fn isGhostAccept(kb: []const u8) bool {
     };
     for (forms) |f| {
         if (std.mem.eql(u8, kb, f)) return true;
+    }
+    return false;
+}
+
+const CursorReport = struct { start: usize, end: usize, row: i64 };
+
+/// findCursorReport locates `ESC [ row ; col R` in a key chunk.
+fn findCursorReport(kb: []const u8) ?CursorReport {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, kb, from, "\x1b[")) |start| {
+        from = start + 2;
+        const end = std.mem.indexOfNonePos(u8, kb, from, "0123456789;") orelse return null;
+        if (kb[end] != 'R') continue;
+        const semi = std.mem.indexOfScalar(u8, kb[from..end], ';') orelse continue;
+        const row = std.fmt.parseInt(i64, kb[from..][0..semi], 10) catch continue;
+        return .{ .start = start, .end = end + 1, .row = row };
+    }
+    return null;
+}
+
+/// isHistoryKey: the shells' keys for walking history.
+fn isHistoryKey(kb: []const u8) bool {
+    const keys = [_][]const u8{ "\x1b[A", "\x1b[B", "\x1bOA", "\x1bOB", "\x10", "\x0e" }; // Up, Down, Ctrl-P, Ctrl-N
+    for (keys) |k| {
+        if (std.mem.eql(u8, kb, k)) return true;
     }
     return false;
 }
@@ -2081,6 +2174,21 @@ test "isGhostAccept and isCursorNavigation" {
     try std.testing.expect(isCursorNavigation("\x1b[D"));
     try std.testing.expect(isCursorNavigation("\x1bb"));
     try std.testing.expect(!isCursorNavigation("a"));
+}
+
+test "cursor report is found between keys" {
+    const r = findCursorReport("a\x1b[A\x1b[40;7Rb").?;
+    try std.testing.expectEqual(@as(i64, 40), r.row);
+    try std.testing.expectEqual(@as(usize, 4), r.start);
+    try std.testing.expectEqual(@as(usize, 11), r.end);
+    try std.testing.expect(findCursorReport("\x1b[A") == null);
+    try std.testing.expect(findCursorReport("\x1b[40;7") == null);
+    try std.testing.expect(findCursorReport("\x1b[R") == null); // F3
+}
+
+test "history keys" {
+    for ([_][]const u8{ "\x1b[A", "\x1bOB", "\x10", "\x0e" }) |k| try std.testing.expect(isHistoryKey(k));
+    try std.testing.expect(!isHistoryKey("\x1b[C"));
 }
 
 test "cmd PROMPT default matches the platform default, user prompt wraps" {

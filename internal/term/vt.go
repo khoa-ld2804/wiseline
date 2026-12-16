@@ -29,7 +29,10 @@ type Attr struct {
 	Is24bit bool
 }
 
-// Cell is one screen cell. Content 0 marks the right half of a wide char.
+// wideTail is the content of the right half of a wide char; 0 is a blank.
+const wideTail rune = -1
+
+// Cell is one screen cell.
 type Cell struct {
 	Ch   rune
 	Attr Attr
@@ -47,6 +50,12 @@ type Screen struct {
 
 	altScreen bool
 	savedMain *Screen // main screen snapshot while alt is active
+
+	// known is the first row whose content the grid really holds: a taller
+	// terminal pulls scrollback lines in above it that wis never saw.
+	known int
+	// scrolledOff: rows left at the top, so a resize can bring some back.
+	scrolledOff bool
 
 	// scroll region
 	top, bottom int
@@ -102,18 +111,127 @@ func (s *Screen) CellAt(row, col int) Cell {
 	return s.cells[row][col]
 }
 
-// Resize re-allocates the grid (upstream behavior: content is not
-// reflowed; the wrapped shell repaints after SIGWINCH anyway).
-func (s *Screen) Resize(rows, cols int) {
+// Known is the first row whose content the grid holds; the rows above it
+// must not be covered, since they could not be repainted.
+func (s *Screen) Known() int { return s.known }
+
+// ScrolledOff reports whether the terminal holds scrollback rows.
+func (s *Screen) ScrolledOff() bool { return s.scrolledOff }
+
+// Resize changes the geometry the way terminals do: wrapped lines reflow,
+// and rows that no longer fit leave at the top. It returns how many rows
+// the cursor moved.
+//
+// KEY: the cursor's own line keeps its rows (cut at the new width). The
+// shell redraws it after SIGWINCH by moving relative to its OLD layout.
+func (s *Screen) Resize(rows, cols int) int {
+	rows, cols = max(rows, 1), max(cols, 1)
+	s.savedRow, s.savedCol = min(s.savedRow, rows-1), min(s.savedCol, cols-1)
+	if s.altScreen {
+		if s.savedMain != nil {
+			s.savedMain.Resize(rows, cols)
+		}
+		s.rows, s.cols = rows, cols
+		s.top, s.bottom = 0, rows-1
+		s.alloc() // full-screen apps repaint themselves
+		s.curRow, s.curCol = min(s.curRow, rows-1), min(s.curCol, cols-1)
+		return 0
+	}
+
+	first, last := s.curRow, s.curRow
+	for first > 0 && s.wrapped[first-1] {
+		first--
+	}
+	for last < s.rows-1 && s.wrapped[last] {
+		last++
+	}
+	end := last
+	for r := last + 1; r < s.rows; r++ {
+		if len(trimBlank(s.cells[r])) > 0 {
+			end = r
+		}
+	}
+
+	var grid [][]Cell
+	var wrapped []bool
+	add := func(cells []Cell, wraps bool) {
+		row := make([]Cell, cols)
+		copy(row, cells)
+		grid, wrapped = append(grid, row), append(wrapped, wraps)
+	}
+	cursor, known := 0, 0
+	for r := 0; r <= end; {
+		if r == s.known {
+			known = len(grid)
+		}
+		if r >= first && r <= last {
+			if r == s.curRow {
+				cursor = len(grid)
+			}
+			add(s.cells[r][:min(cols, s.cols)], s.wrapped[r])
+			r++
+			continue
+		}
+		var line []Cell
+		for more := true; more; r++ {
+			line = append(line, trimBlank(s.cells[r])...)
+			more = s.wrapped[r] && r < end
+		}
+		for len(line) > cols {
+			n := cols
+			if line[n].Ch == wideTail && n > 1 {
+				n-- // a wide char never splits across rows
+			}
+			add(line[:n], true)
+			line = line[n:]
+		}
+		add(line, false)
+	}
+
+	drop := min(max(len(grid)-rows, 0), cursor)
+	before := s.curRow
 	s.rows, s.cols = rows, cols
-	s.alloc()
 	s.top, s.bottom = 0, rows-1
-	if s.curRow >= rows {
-		s.curRow = rows - 1
+	s.alloc()
+	copy(s.cells, grid[drop:])
+	copy(s.wrapped, wrapped[drop:])
+	s.known = max(known-drop, 0)
+	s.scrolledOff = s.scrolledOff || drop > 0
+	s.curRow, s.curCol = cursor-drop, min(s.curCol, cols-1)
+	return s.curRow - before
+}
+
+// Shift moves the whole grid n rows down (up when negative) to line it up
+// with the terminal; rows entering at the top are unknown.
+func (s *Screen) Shift(n int) {
+	old, oldWrapped := s.cells, s.wrapped
+	s.alloc()
+	for r := range old {
+		if to := r + n; to >= 0 && to < s.rows {
+			s.cells[to], s.wrapped[to] = old[r], oldWrapped[r]
+		}
 	}
-	if s.curCol >= cols {
-		s.curCol = cols - 1
+	s.known = min(max(s.known+n, 0), s.rows)
+	s.curRow = clamp(s.curRow+n, 0, s.rows-1)
+}
+
+// Repaint returns the bytes that make the terminal show the known rows.
+func (s *Screen) Repaint() string {
+	var b strings.Builder
+	b.WriteString("\x1b[?7l") // a resize mid-paint must not wrap rows
+	for r := s.known; r < s.rows; r++ {
+		b.WriteString(sprintf("\x1b[%d;1H\x1b[2K%s", r+1, s.RowANSI(r, 0, s.cols)))
 	}
+	b.WriteString(sprintf("\x1b[?7h\x1b[%d;%dH", s.curRow+1, min(s.curCol, s.cols-1)+1))
+	return b.String()
+}
+
+func trimBlank(cells []Cell) []Cell {
+	n := len(cells)
+	for n > 0 && cells[n-1].Ch == 0 {
+		n--
+	}
+	return cells[:n]
 }
 
 // Feed processes raw terminal bytes (OSC 6973 already stripped upstream).
@@ -153,7 +271,7 @@ func (s *Screen) step(b []byte) (int, bool) {
 		}
 		return 1, true
 	case c == '\t':
-		nt := 8 - s.curCol%8
+		nt := min(8-s.curCol%8, s.cols-1-s.curCol) // tabs stop at the last column
 		for range nt {
 			s.put(' ')
 		}
@@ -345,20 +463,17 @@ func (s *Screen) setAlt(on bool) {
 		return
 	}
 	if on {
-		backup := &Screen{rows: s.rows, cols: s.cols, visible: true}
-		backup.alloc()
-		copy(backup.cells, s.cells)
-		backup.curRow, backup.curCol = s.curRow, s.curCol
-		s.savedMain = backup
+		s.savedMain = &Screen{
+			rows: s.rows, cols: s.cols, cells: s.cells, wrapped: s.wrapped,
+			curRow: s.curRow, curCol: s.curCol, known: s.known,
+		}
 		s.altScreen = true
-		s.eraseDisplay(2)
+		s.alloc()
 		s.curRow, s.curCol = 0, 0
 	} else {
 		s.altScreen = false
-		if s.savedMain != nil {
-			m := s.savedMain
-			s.cells = m.cells
-			s.wrapped = m.wrapped
+		if m := s.savedMain; m != nil {
+			s.cells, s.wrapped, s.known = m.cells, m.wrapped, m.known
 			s.curRow, s.curCol = m.curRow, m.curCol
 			s.savedMain = nil
 		}
@@ -445,7 +560,6 @@ func (s *Screen) applySGR(nums []int) {
 }
 
 // curAttr comment lives on the struct; this var anchor is unused.
-var _ = 0
 
 func (s *Screen) lineFeed() {
 	if s.curRow == s.bottom {
@@ -474,9 +588,9 @@ func (s *Screen) put(r rune) {
 	}
 	s.cells[s.curRow][s.curCol] = Cell{Ch: r, Attr: s.curAttr}
 	if w == 2 && s.curCol+1 < s.cols {
-		s.cells[s.curRow][s.curCol+1] = Cell{} // wide continuation
+		s.cells[s.curRow][s.curCol+1] = Cell{Ch: wideTail}
 	}
-	s.curCol++
+	s.curCol += w
 }
 
 func (s *Screen) eraseDisplay(mode int) {
@@ -491,9 +605,13 @@ func (s *Screen) eraseDisplay(mode int) {
 			s.clearRow(r)
 		}
 		s.eraseLine(1)
-	case 2, 3: // whole screen (+ scrollback, same for us)
+	case 2, 3: // whole screen (3: + scrollback)
 		for r := range s.rows {
 			s.clearRow(r)
+		}
+		s.known = 0
+		if mode == 3 {
+			s.scrolledOff = false
 		}
 	}
 }
@@ -534,6 +652,10 @@ func (s *Screen) scrollUp() {
 	}
 	s.cells[s.bottom] = make([]Cell, s.cols)
 	s.wrapped[s.bottom] = false
+	if s.top == 0 {
+		s.scrolledOff = true
+		s.known = max(s.known-1, 0)
+	}
 }
 
 func (s *Screen) scrollDown() {
@@ -612,9 +734,12 @@ func (s *Screen) RowRange(row, fromCol, toCol int) string {
 	var b strings.Builder
 	for c := fromCol; c < toCol; c++ {
 		cell := s.cells[row][c]
+		if cell.Ch == wideTail {
+			continue
+		}
 		if cell.Ch == 0 {
-			// wide continuation OR never-written blank: renders as one
-			// blank column only when squeezed between written cells.
+			// never-written blank: renders as one blank column only when
+			// squeezed between written cells.
 			if c > fromCol && s.cells[row][c-1].Ch != 0 && c+1 < toCol && s.cells[row][c+1].Ch != 0 {
 				b.WriteByte(' ')
 			}
@@ -636,32 +761,58 @@ func (s *Screen) RowText(row int) string {
 	return s.RowRange(row, 0, last+1)
 }
 
-// RowANSI serializes one row's cells with the SGR codes needed to repaint
-// it verbatim (used to restore what a popup covered).
-func (s *Screen) RowANSI(row int) string {
+// RowANSI serializes the cells [from, to) of one row with the SGR codes
+// needed to repaint them verbatim, starting at column from.
+//
+// KEY: blanks are erased (ECH) and skipped, never omitted: dropping them
+// slides the rest of the row left. ECH also keeps the terminal's own
+// soft-wrap flag, which a whole-line erase clears.
+func (s *Screen) RowANSI(row, from, to int) string {
 	var b strings.Builder
 	var last Attr
-	wrote := false
-	for c := range s.cols {
-		cell := s.cells[row][c]
-		if cell.Ch == 0 {
+	blanks := 0
+	flush := func() {
+		if blanks > 0 {
+			b.WriteString(sprintf("\x1b[%dX\x1b[%dC", blanks, blanks))
+			blanks = 0
+		}
+	}
+	for _, cell := range s.cells[row][from:min(to, s.cols)] {
+		if cell.Ch == wideTail {
 			continue
 		}
-		if wrote && cell.Attr != last {
+		if cell.Attr != last {
+			flush()
 			b.WriteString(sgrFor(cell.Attr))
+			last = cell.Attr
 		}
+		if cell.Ch == 0 {
+			blanks++
+			continue
+		}
+		flush()
 		b.WriteRune(cell.Ch)
-		last = cell.Attr
-		wrote = true
 	}
-	if wrote {
+	flush()
+	if last != (Attr{}) {
 		b.WriteString("\x1b[0m")
 	}
 	return b.String()
 }
 
+// WideSpan widens [from, to) so it never cuts a wide char in half.
+func (s *Screen) WideSpan(row, from, to int) (int, int) {
+	if s.CellAt(row, from).Ch == wideTail {
+		from--
+	}
+	if s.CellAt(row, to).Ch == wideTail {
+		to++
+	}
+	return from, to
+}
+
 func sgrFor(a Attr) string {
-	var parts []string
+	parts := []string{"0"} // drop the previous cell's attributes first
 	if a.HasFg {
 		if a.Is24bit {
 			parts = append(parts, sprintf("38;2;%d;%d;%d", a.Fg>>16&0xff, a.Fg>>8&0xff, a.Fg&0xff))
@@ -687,9 +838,6 @@ func sgrFor(a Attr) string {
 	}
 	if a.Inverse {
 		parts = append(parts, "7")
-	}
-	if len(parts) == 0 {
-		return "\x1b[0m"
 	}
 	return "\x1b[" + strings.Join(parts, ";") + "m"
 }

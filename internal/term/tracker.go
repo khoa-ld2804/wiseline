@@ -137,15 +137,24 @@ func (t *Tracker) CommandBeforeCursor() string {
 
 // Resize propagates a SIGWINCH to the headless parser.
 func (t *Tracker) Resize(rows, cols int) {
-	t.screen.Resize(rows, cols)
-	r, c := t.screen.Cursor()
-	t.state.CursorRow, t.state.CursorCol = r, c
-	t.state.PromptStartRow = min(t.state.PromptStartRow, rows-1)
-	t.state.CommandLastRow = min(t.state.CommandLastRow, rows-1)
-	if t.state.PromptEndRow != unknown {
-		t.state.PromptEndRow = min(t.state.PromptEndRow, rows-1)
-		t.state.CommandLineStartRow = t.logicalLineStart(t.state.PromptEndRow)
+	t.moveAnchors(t.screen.Resize(rows, cols))
+}
+
+// SyncRow lines the screen model up with the terminal, which reported its
+// cursor n rows below where the model had it.
+func (t *Tracker) SyncRow(n int) {
+	t.screen.Shift(n)
+	t.moveAnchors(n)
+}
+
+func (t *Tracker) moveAnchors(n int) {
+	st := &t.state
+	for _, row := range []*int{&st.PromptStartRow, &st.PromptEndRow, &st.CommandLineStartRow, &st.CommandLastRow} {
+		if *row != unknown {
+			*row = clamp(*row+n, 0, t.screen.rows-1)
+		}
 	}
+	st.CursorRow, st.CursorCol = t.screen.Cursor()
 }
 
 // FeedOrdered processes one cleaned chunk with its marker events applied
@@ -315,7 +324,7 @@ func (t *Tracker) refreshCommand() {
 		to = min(to, t.screen.cols)
 		for c := from; c < to; c++ {
 			cell := t.screen.CellAt(row, c)
-			if cell.Ch != 0 {
+			if cell.Ch != 0 && cell.Ch != wideTail {
 				n++
 			}
 		}
@@ -371,6 +380,3 @@ func (t *Tracker) logicalLineEnd(row int) int {
 	}
 	return last
 }
-
-// RowANSI serializes one screen row for popup underlay restoration.
-func (t *Tracker) RowANSI(row int) string { return t.screen.RowANSI(row) }

@@ -187,16 +187,25 @@ pub const Tracker = struct {
 
     /// Resize propagates a SIGWINCH to the headless parser.
     pub fn resize(t: *Tracker, rows: usize, cols: usize) Allocator.Error!void {
-        try t.term_screen.resize(rows, cols);
-        const c = t.term_screen.cursor();
-        t.cmd_state.cursor_row = c.row;
-        t.cmd_state.cursor_col = c.col;
-        t.cmd_state.prompt_start_row = @min(t.cmd_state.prompt_start_row, @as(i64, @intCast(rows)) - 1);
-        t.cmd_state.command_last_row = @min(t.cmd_state.command_last_row, @as(i64, @intCast(rows)) - 1);
-        if (t.cmd_state.prompt_end_row != unknown) {
-            t.cmd_state.prompt_end_row = @min(t.cmd_state.prompt_end_row, @as(i64, @intCast(rows)) - 1);
-            t.cmd_state.command_line_start_row = @intCast(t.logicalLineStart(@intCast(t.cmd_state.prompt_end_row)));
+        t.moveAnchors(try t.term_screen.resize(rows, cols));
+    }
+
+    /// SyncRow lines the screen model up with the terminal, which reported
+    /// its cursor n rows below where the model had it.
+    pub fn syncRow(t: *Tracker, n: i64) Allocator.Error!void {
+        try t.term_screen.shift(n);
+        t.moveAnchors(n);
+    }
+
+    fn moveAnchors(t: *Tracker, n: i64) void {
+        const st = &t.cmd_state;
+        const last_row = @as(i64, @intCast(t.term_screen.grid_rows)) - 1;
+        for ([_]*i64{ &st.prompt_start_row, &st.prompt_end_row, &st.command_line_start_row, &st.command_last_row }) |row| {
+            if (row.* != unknown) row.* = @max(@min(row.* + n, last_row), 0);
         }
+        const c = t.term_screen.cursor();
+        st.cursor_row = c.row;
+        st.cursor_col = c.col;
     }
 
     /// FeedOrdered processes one cleaned chunk with its marker events applied
@@ -395,7 +404,7 @@ pub const Tracker = struct {
                 var c = from;
                 while (c < to) : (c += 1) {
                     const cell = sc.cellAt(@intCast(row), @intCast(c));
-                    if (cell.ch != 0) {
+                    if (cell.ch != 0 and cell.ch != vt.wide_tail) {
                         n += 1;
                     }
                 }
@@ -446,12 +455,6 @@ pub const Tracker = struct {
             last += 1;
         }
         return last;
-    }
-
-    /// RowANSI serializes one screen row for popup underlay restoration.
-    /// Caller owns the returned bytes (Tracker's allocator).
-    pub fn rowANSI(t: *const Tracker, row: usize) Allocator.Error![]u8 {
-        return t.term_screen.rowANSI(row);
     }
 };
 

@@ -43,7 +43,10 @@ for everything else.
 ### UI state machine
 
 Popup: `hidden` → `visible` (results arrive) → `dismissed` (Esc, re-arms
-on any command-text change) → back. `submitting` latches from Enter until
+at the next prompt) → back. The Esc that closes the popup is not forwarded:
+readline would read it as the Meta prefix of the next key. Up stays shell
+history until Down enters the list, and a line recalled from history opens
+no popup, so Up/Down keep walking history. `submitting` latches from Enter until
 the next `PromptStart`, suppressing all drawing while bash replays the
 command over a scrolling screen.
 
@@ -148,7 +151,7 @@ lookup, parsed once, cached. 3.9 MB embedded via `go:embed`, MIT corpus.
 Ghost text uses DECSC save/restore (`\x1b7`/`\x1b8`) and grey-256
 foreground; the popup uses SCO save/restore (`\x1b[s`/`\x1b[u`) — both
 match their respective upstreams byte-for-byte. The popup captures the
-underlay rows it covers (`tracker.RowANSI`) so clearing repaints the real
+underlay cells it covers (`Screen.RowANSI`) so clearing repaints the real
 content instead of blanking it. Control characters in any drawn name are
 replaced with `?` — a generator can never smuggle an escape sequence.
 

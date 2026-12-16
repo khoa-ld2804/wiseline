@@ -48,12 +48,15 @@ pub const Renderer = struct {
     ghost_drawn: bool = false,
     ghost_sig: []u8 = &.{}, // owned
 
-    popup_drawn: bool = false,
-    popup_rows: usize = 0,
-    popup_above: bool = false,
-    popup_gap: usize = 0,
     popup_sig: u64 = 0,
-    underlay: std.ArrayListUnmanaged([]u8) = .empty, // row bytes captured beneath the popup; owned
+    popup_top: i64 = 0, // first popup row, relative to the cursor row
+    underlay: std.ArrayListUnmanaged(Underlay) = .empty, // what each popup row covers; empty = no popup
+
+    /// Underlay is the repaint of the cells one popup row covers.
+    const Underlay = struct {
+        col: usize,
+        ansi: []u8, // owned
+    };
 
     /// NewRenderer builds a renderer.
     pub fn init(cfg: Config) Renderer {
@@ -68,7 +71,7 @@ pub const Renderer = struct {
     }
 
     fn clearUnderlay(r: *Renderer, alloc: Allocator) void {
-        for (r.underlay.items) |row| alloc.free(row);
+        for (r.underlay.items) |u| alloc.free(u.ansi);
         r.underlay.clearRetainingCapacity();
     }
 
@@ -142,19 +145,24 @@ pub const Renderer = struct {
     /// Clear removes every drawn element (before forwarding shell output).
     pub fn clear(r: *Renderer, alloc: Allocator, out: *std.ArrayList(u8)) Allocator.Error!void {
         try r.clearGhost(alloc, out);
-        if (r.popup_drawn) {
-            try r.clearPopup(alloc, out);
-        }
+        try r.clearPopup(alloc, out);
+    }
+
+    /// PopupVisible reports a drawn popup.
+    pub fn popupVisible(r: *const Renderer) bool {
+        return r.underlay.items.len > 0;
+    }
+
+    /// ForgetPopup drops the popup without erasing it: after a resize its
+    /// rows have moved, so the caller repaints the screen instead.
+    pub fn forgetPopup(r: *Renderer, alloc: Allocator) void {
+        r.popup_sig = 0;
+        r.clearUnderlay(alloc);
     }
 
     /// GhostVisible reports a pending ghost.
     pub fn ghostVisible(r: *const Renderer) bool {
         return r.ghost_drawn;
-    }
-
-    /// Test hook: whether a popup is currently on screen.
-    pub fn popupDrawnForTest(r: *const Renderer) bool {
-        return r.popup_drawn;
     }
 
     // ---- popup ----
@@ -183,15 +191,14 @@ pub const Renderer = struct {
         const st = tr.state();
         const region = tr.popupRegion();
         const placement = placePopup(
-            @intCast(st.cursor_row),
-            @intCast(region.first),
+            @as(i64, @intCast(region.first)) - @as(i64, @intCast(tr.screen().known)),
             @intCast(region.last),
             @intCast(rows),
             @as(i64, @intCast(@min(r.cfg.max_suggestions, 5))) + 2,
         );
 
         const sig = popupSignature(suggestions, cursor, argument_hint, placement);
-        if (sig == r.popup_sig and r.popup_drawn) {
+        if (sig == r.popup_sig and r.popupVisible()) {
             return;
         }
         try r.clear(alloc, out);
@@ -208,32 +215,9 @@ pub const Renderer = struct {
             desc = argument_hint.?;
         }
 
-        const gap = placement.gap;
         const draw_rows = placement.max_rows;
         if (r.cfg.mode == .ghost or draw_rows < 3) {
             return;
-        }
-
-        r.popup_drawn = true;
-        r.popup_above = placement.above;
-        r.popup_gap = @intCast(gap);
-        r.popup_rows = 0;
-        r.clearUnderlay(alloc);
-
-        // capture underlay BEFORE drawing (tracker's view = real screen state)
-        const covered = coveredRows(@intCast(st.cursor_row), draw_rows, gap, placement.above);
-        var row = covered.first;
-        while (row <= covered.last) : (row += 1) {
-            const captured = try tr.rowANSI(@intCast(row));
-            try r.underlay.append(alloc, captured);
-        }
-
-        try out.appendSlice(alloc, ansi.cursor_hide);
-        try out.appendSlice(alloc, ansi.sco_save);
-        if (placement.above) {
-            try appendMove(alloc, out, "F", gap + draw_rows);
-        } else {
-            try appendMove(alloc, out, "E", gap + 1);
         }
 
         // KEY: the description sits in a side pane right of the list when
@@ -241,10 +225,10 @@ pub const Renderer = struct {
         // under the list. Widths are rendered cells: padded() fills width-1,
         // + 2 borders.
         const cols_i: i64 = @intCast(cols);
-        const list_cells: i64 = @min(suggestion_width, cols_i) + 1;
+        const list_cells: i64 = listWidth(cols) + 1;
         const desc_cells: i64 = description_width + 1;
         const side = desc.len != 0 and suggestions.len != 0 and cols_i >= list_cells + desc_cells;
-        const box_cells: i64 = if (side) list_cells + desc_cells else @min(suggestion_width, cols_i - 2) + 2;
+        const box_cells: i64 = if (side) list_cells + desc_cells else list_cells;
         // KEY: horizontal padding keeps the box at the cursor column (where the
         // user is typing), clamped so the box never overflows the right edge —
         // upstream emits this as repeated cursor-right before every row.
@@ -273,7 +257,12 @@ pub const Renderer = struct {
             for (desc_lines) |line| alloc.free(line);
             alloc.free(desc_lines);
         };
-        var row_idx: i64 = 0;
+        var box: std.ArrayListUnmanaged([]u8) = .empty; // owned rows
+        defer {
+            for (box.items) |row| alloc.free(row);
+            box.deinit(alloc);
+        }
+        try box.ensureTotalCapacity(alloc, @intCast(draw_rows));
         if (side) {
             for (0..@max(visible.len, @min(desc_lines.len, per))) |i| {
                 const list = if (i < visible.len)
@@ -291,118 +280,108 @@ pub const Renderer = struct {
                 else
                     try alloc.dupe(u8, "");
                 defer alloc.free(skip);
-                const row_str = try std.mem.concat(alloc, u8, &.{ skip, left, right });
-                defer alloc.free(row_str);
-                r.popup_rows += 1;
-                try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
-                row_idx += 1;
+                box.appendAssumeCapacity(try std.mem.concat(alloc, u8, &.{ skip, left, right }));
             }
         } else {
             for (visible, 0..) |s, i| {
-                const row_str = try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg);
-                defer alloc.free(row_str);
-                r.popup_rows += 1;
-                try r.emitPopupRow(alloc, out, row_str, row_idx, draw_rows, padding);
-                row_idx += 1;
+                box.appendAssumeCapacity(try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg));
             }
             // description stacked under the suggestion box
             for (desc_lines) |line| {
-                if (row_idx >= draw_rows - 1) {
+                if (box.items.len >= draw_rows - 1) {
                     break;
                 }
-                const bordered = try borderedRow(alloc, line, cols);
-                defer alloc.free(bordered);
-                r.popup_rows += 1;
-                try r.emitPopupRow(alloc, out, bordered, row_idx, draw_rows, padding);
-                row_idx += 1;
+                box.appendAssumeCapacity(try borderedRow(alloc, line, cols));
             }
+        }
+        if (box.items.len == 0) {
+            return;
+        }
+
+        // KEY: the box touches the prompt+command region and never enters it,
+        // and it covers only as many rows as it has.
+        const top = if (placement.above) region.first - box.items.len else region.last + 1;
+        r.popup_top = @as(i64, @intCast(top)) - @as(i64, @intCast(st.cursor_row));
+        try out.appendSlice(alloc, ansi.cursor_hide);
+        try out.appendSlice(alloc, ansi.sco_save);
+        try appendRowMove(alloc, out, r.popup_top);
+        for (box.items, 0..) |row, i| {
+            const span = tr.screen().wideSpan(top + i, @intCast(padding), @intCast(padding + box_cells));
+            const covered = try tr.screen().rowANSI(top + i, span.from, span.to);
+            defer tr.screen().alloc.free(covered);
+            try r.underlay.append(alloc, .{ .col = span.from, .ansi = try alloc.dupe(u8, covered) });
+            try emitPopupRow(alloc, out, row, i, @intCast(padding));
         }
         try out.appendSlice(alloc, ansi.sco_restore);
         try out.appendSlice(alloc, ansi.cursor_show);
         r.popup_sig = sig;
     }
 
-    fn emitPopupRow(r: *Renderer, alloc: Allocator, out: *std.ArrayList(u8), row: []const u8, row_idx: i64, total_rows: i64, padding: i64) Allocator.Error!void {
-        _ = r;
-        _ = total_rows;
+    fn emitPopupRow(alloc: Allocator, out: *std.ArrayList(u8), row: []const u8, row_idx: usize, col: usize) Allocator.Error!void {
         if (row_idx > 0) {
             try appendMove(alloc, out, "E", 1);
         }
-        var p: i64 = 0;
-        while (p < padding) : (p += 1) {
+        for (0..col) |_| {
             try out.appendSlice(alloc, "\x1b[1C");
         }
         try out.appendSlice(alloc, row);
     }
 
+    /// clearPopup repaints the covered cells, so the real screen and the
+    /// tracker's screen agree again.
     fn clearPopup(r: *Renderer, alloc: Allocator, out: *std.ArrayList(u8)) Allocator.Error!void {
-        if (!r.popup_drawn) {
+        if (!r.popupVisible()) {
             return;
         }
-        r.popup_drawn = false;
-        r.popup_sig = 0;
         try out.appendSlice(alloc, ansi.cursor_hide);
         try out.appendSlice(alloc, ansi.sco_save);
-        if (r.popup_above) {
-            try appendMove(alloc, out, "F", @as(i64, @intCast(r.popup_gap)) + @as(i64, @intCast(r.popup_rows)));
-        } else {
-            try appendMove(alloc, out, "E", @as(i64, @intCast(r.popup_gap)) + 1);
-        }
-        var i: usize = 0;
-        while (i < r.popup_rows) : (i += 1) {
-            if (i > 0) {
-                try appendMove(alloc, out, "E", 1);
-            }
-            try out.appendSlice(alloc, "\x1b[2K");
-            if (i < r.underlay.items.len and r.underlay.items[i].len != 0) {
-                // repaint what the popup covered, so the tracker's screen and
-                // the real screen agree again
-                try out.appendSlice(alloc, "\r");
-                try out.appendSlice(alloc, r.underlay.items[i]);
-            }
+        try appendRowMove(alloc, out, r.popup_top);
+        for (r.underlay.items, 0..) |u, i| {
+            try emitPopupRow(alloc, out, u.ansi, i, u.col);
         }
         try out.appendSlice(alloc, ansi.sco_restore);
         try out.appendSlice(alloc, ansi.cursor_show);
-        r.clearUnderlay(alloc);
+        r.forgetPopup(alloc);
     }
 };
 
-/// Placement decides above/below and how many rows the popup needs.
+/// Placement decides above/below and how many rows the popup may use.
 pub const Placement = struct {
     above: bool,
-    gap: i64,
     max_rows: i64,
-    available: i64,
 };
 
 /// PlacePopup picks direction: below when there is room, else the side with
-/// more room, protecting the whole prompt+command region.
-pub fn placePopup(cursor_row: i64, prompt_first_row: i64, command_last_row: i64, term_rows: i64, max_rows: i64) Placement {
-    _ = cursor_row; // present in the Go signature but unused there too
+/// more room, protecting the whole prompt+command region. rows_above counts
+/// the rows above the prompt that can be repainted afterwards.
+pub fn placePopup(rows_above: i64, command_last_row: i64, term_rows: i64, max_rows: i64) Placement {
     const rows_below = term_rows - (command_last_row + 1);
-    const rows_above = prompt_first_row;
-    const avail = max_rows;
-    if (rows_below >= max_rows) {
-        return .{ .above = false, .gap = 0, .max_rows = max_rows, .available = avail };
+    if (rows_below >= max_rows or rows_below >= rows_above) {
+        return .{ .above = false, .max_rows = @min(max_rows, rows_below) };
     }
-    if (rows_above >= max_rows or rows_above > rows_below) {
-        return .{ .above = true, .gap = 0, .max_rows = @min(max_rows, rows_above), .available = avail };
-    }
-    return .{ .above = false, .gap = 0, .max_rows = @min(max_rows, rows_below), .available = avail };
+    return .{ .above = true, .max_rows = @min(max_rows, rows_above) };
 }
 
-fn coveredRows(cursor_row: i64, draw_rows: i64, gap: i64, above: bool) struct { first: i64, last: i64 } {
-    if (above) {
-        const first = cursor_row - (gap + draw_rows);
-        return .{ .first = @max(first, 0), .last = cursor_row - 1 };
+/// appendRowMove goes to column 0 of the row n below the cursor (above when
+/// negative; never the cursor's own row).
+fn appendRowMove(alloc: Allocator, out: *std.ArrayList(u8), n: i64) Allocator.Error!void {
+    if (n < 0) {
+        try appendMove(alloc, out, "F", -n);
+    } else {
+        try appendMove(alloc, out, "E", n);
     }
-    return .{ .first = cursor_row + gap + 1, .last = cursor_row + gap + draw_rows };
+}
+
+/// listWidth leaves one column for the second border: a row is width+1
+/// cells, and one that wraps would push the whole screen down.
+fn listWidth(cols: usize) i64 {
+    return @min(suggestion_width, @as(i64, @intCast(cols)) - 1);
 }
 
 // ---- row rendering ----
 
 fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize, icons: bool, cfg: Config) Allocator.Error![]u8 {
-    const width: i64 = @min(suggestion_width, @as(i64, @intCast(cols)));
+    const width = listWidth(cols);
     var label = s.name;
     if (s.display_name) |dn| {
         if (dn.len != 0) {
@@ -436,7 +415,7 @@ fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize
 }
 
 fn borderedRow(alloc: Allocator, text: []const u8, cols: usize) Allocator.Error![]u8 {
-    const width: i64 = @min(suggestion_width, @as(i64, @intCast(cols)));
+    const width = listWidth(cols);
     const padded_text = try padded(alloc, text, width);
     defer alloc.free(padded_text);
     return borderRow(alloc, padded_text);
@@ -567,7 +546,7 @@ fn popupSignature(s: []const spec.Suggestion, cursor: isize, hint: ?[]const u8, 
     // fields directly.
     const above_byte: []const u8 = if (p.above) "1" else "0";
     h.update(above_byte);
-    for ([_]i64{ p.gap, p.max_rows, p.available }) |v| {
+    for ([_]i64{p.max_rows}) |v| {
         const txt = std.fmt.bufPrint(&num_buf, "{d}", .{v}) catch unreachable;
         h.update(txt);
     }
