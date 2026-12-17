@@ -6,6 +6,8 @@ IDE-style shell autocomplete — a single native binary, zero Node.js runtime.
 $ git ch█eckout        ← grey ghost text — press → to accept
 ```
 
+![wis in Windows Terminal: type a few letters, pick with Tab or ↓, long commands from a few keystrokes](docs/demo.gif)
+
 wiseline is a 1-1 behavioral reimplementation of
 [inshellisense](https://github.com/microsoft/inshellisense) built on the same
 Fig completion-spec corpus (~1470 command specs), without the Node/V8
@@ -29,14 +31,14 @@ Same corpus, same shell scripts, same flags and config; the installer takes
 
 | Capability | State |
 |---|---|
-| Wrapped `bash` / `zsh` / `fish` sessions (Linux/macOS), `pwsh` / `cmd` / Git Bash (Windows) | working (bash e2e-tested; Windows runtime verification in progress) |
+| Wrapped `bash` / `zsh` / `fish` sessions (Linux/macOS), `pwsh` / `cmd` / Git Bash (Windows) | working (bash e2e-tested; Windows checked in Windows Terminal and the classic console with bash, cmd and PowerShell) |
 | Ghost text (→ / End / Ctrl-E accept) | working |
-| Popup + description pane (left of the list when it can't fit right), spec-defined icons, active-row highlight | working |
+| Popup + description pane (always left of the list, one shared divider), spec-defined icons, active-row highlight | working |
 | 1470 embedded Fig specs (WISC corpus: per-spec zlib blobs + binary records) | working |
 | Subcommand / option / arg completion, quoting on accept | working |
 | Generators (git branches, cargo, rustup, aws profiles, …), filepaths/folders/history templates | working |
 | Usage-ranked history (count × recency) | working |
-| Windows ConPTY session (`--shell pwsh\|cmd\|bash`, `v0.1.0-alpha.4+`) | compile-verified static PE32+; runtime verification on Windows boxes in progress |
+| Windows ConPTY session (`--shell pwsh\|cmd\|bash`, `v0.1.0-alpha.4+`) | working |
 | npm/zoxide/docker curated generators | stage 4 |
 
 Prebuilt binaries for both builds (linux/macos/windows, hermetic container
@@ -162,6 +164,22 @@ Live session memory measured via `/proc/<pid>/status` (VmRSS) of the
 wrapper process with bash running inside: steady RSS after the
 engine settles, and after opening an `aws` popup (~400 service
 suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
+
+### Side by side on Windows (2026-12-17)
+
+![Same keystrokes in four engines: wis Go and Zig on top, inshellisense-rs bottom left, Microsoft inshellisense bottom right failing to start](docs/wis-vs-inshellisense.gif)
+
+Same keystrokes on the same timeline, PowerShell 7 in Windows Terminal,
+Windows 11: wis (Go, Zig) on top, inshellisense-rs 0.1.0 bottom left,
+Microsoft inshellisense 0.1.2 (latest on npm) bottom right. The badges mark
+Tab, ↓ and Enter; everything else is typed at a normal pace.
+
+Microsoft inshellisense 0.1.2 does not start on Windows: its Windows build is
+a Node single-executable app whose native-module loader calls `require()`,
+which in a single-executable app only loads built-in modules, so
+`conpty.node` never loads (`Failed to load native module: conpty.node`).
+Its one-shot `complete` command works, which is what the table below
+measures.
 
 ### Windows 11 — 1000 cold `complete` queries (2026-12-15)
 
