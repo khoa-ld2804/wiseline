@@ -23,11 +23,11 @@ Same corpus, same shell scripts, same flags and config; the installer takes
 | Build | Pick it when | Code |
 |---|---|---|
 | **Go** (default) | you want the **stable** one — longest-tested, every shell incl. Windows PowerShell 5.1 | repo root (`cmd/`, `internal/`) |
-| **Zig** | you want it faster and leaner (~20 vs ~31 ms per cold completion on Windows, ~6 vs ~13 MB) and can live with newer code; PowerShell 7 only on Windows | [`zig/`](zig/README.md) |
+| **Zig** | you want it leaner (~3 vs ~7 MB in a live session on Windows, Task Manager) and faster on one-off queries (~21 vs ~32 ms), and can live with newer code; typing feels the same (~17 ms key → popup on both); PowerShell 7 only on Windows | [`zig/`](zig/README.md) |
 
 ## Status
 
-**Alpha 11** (`v0.1.0-alpha.11`) — one repo, two builds; see `docs/STAGES.md`.
+**Alpha 12** (`v0.1.0-alpha.12`) — one repo, two builds; see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
@@ -170,13 +170,12 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 ![Same keystrokes in four engines: wis Go and Zig on top, inshellisense-rs bottom left, Microsoft inshellisense bottom right failing to start](docs/wis-vs-inshellisense.gif)
 
 Same keystrokes on the same timeline, PowerShell 7 in Windows Terminal,
-Windows 11: wis 0.1.0-alpha.11 (Go, Zig) on top, inshellisense-rs 0.1.0
+Windows 11: wis 0.1.0-alpha.12 (Go, Zig) on top, inshellisense-rs 0.1.0
 bottom left, Microsoft inshellisense 0.1.2 (latest on npm) bottom right.
 The badges mark Tab, ↓ and Enter; everything else is typed at a normal
-pace. The RAM figure in each header is the live working set of the
-autocomplete process alone (the shell inside is the same PowerShell for
-all four), sampled with every frame: about 20 MB for Go, 14 MB for Zig and
-inshellisense-rs.
+pace. The memory in each header is what Task Manager shows (private
+working set) for the autocomplete process alone, sampled with every frame;
+the shell inside is the same PowerShell for all four.
 
 Microsoft inshellisense 0.1.2 does not start on Windows: its Windows build is
 a Node single-executable app whose native-module loader calls `require()`,
@@ -184,6 +183,25 @@ which in a single-executable app only loads built-in modules, so
 `conpty.node` never loads (`Failed to load native module: conpty.node`).
 Its one-shot `complete` command works, which is what the table below
 measures.
+
+### Live typing on Windows (2026-12-18)
+
+From a key reaching the terminal to the suggestion on screen: PowerShell 7.7
+on Windows 11, every engine in the same pseudo-console host with a fresh
+home, 15 runs each (median). Memory is Task Manager's figure (private
+working set) of the autocomplete process, idle → after the runs.
+
+| Engine | key → popup | space after `git checkout` → branches (first / then) | memory |
+|---|---:|---:|---:|
+| **wis Zig** 0.1.0-alpha.12 | **16.3 ms** | 108 / 18.9 ms | 3.1 → 3.3 MB |
+| **wis Go** 0.1.0-alpha.12 | **16.6 ms** | 108 / 18.0 ms | 6.0 → 6.9 MB |
+| inshellisense-rs 0.1.0 | 31.1 ms | 92 / 31.6 ms | 2.3 → 3.2 MB |
+
+PowerShell itself takes ~16 ms to echo a key (measured with no
+autocomplete at all), and wis draws the popup in the same screen update as
+that echo; inshellisense-rs's popup arrives one update later (the Windows
+console paints at most every ~15.6 ms). The first branch list includes
+running `git branch`.
 
 ### Windows 11 — 1000 cold `complete` queries (2026-12-15)
 
