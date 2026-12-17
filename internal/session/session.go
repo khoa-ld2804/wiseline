@@ -648,6 +648,14 @@ func (s *Session) handleKey(kb []byte) {
 		s.submitting = false
 	}
 
+	// KEY: focus reports (ConPTY turns on ?1004 at start) are not keys:
+	// pass them to the shell untouched, or a click outside the window
+	// would hide the popup and send the next Tab to the shell.
+	if bytes.Equal(kb, []byte("\x1b[I")) || bytes.Equal(kb, []byte("\x1b[O")) {
+		_, _ = s.pty.Write(kb)
+		return
+	}
+
 	// ghost accept: right/end/ctrl-e with a pending ghost
 	if s.cfg.UIMode() != render.PopupUI && s.ghostTail != "" && isGhostAccept(kb) {
 		s.insertTail(s.ghostTail)
@@ -920,7 +928,28 @@ func (s *Session) maybeRequest() {
 	s.lastTyped = typed
 	s.haveResultFor = typed
 	s.debug("request: typed=%q cursorCol=%d", typed, s.tracker.State().CursorCol)
-	s.requestComplete(typed, s.tracker.CWD())
+	cwd := s.tracker.CWD()
+	if runtime.GOOS == "windows" {
+		cwd = msysToWindows(cwd)
+	}
+	s.requestComplete(typed, cwd)
+}
+
+// msysToWindows turns a Git Bash path (/d/demo) into D:/demo so generators
+// and file suggestions can run there; other paths pass unchanged.
+func msysToWindows(cwd string) string {
+	if len(cwd) < 2 || cwd[0] != '/' || len(cwd) > 2 && cwd[2] != '/' {
+		return cwd
+	}
+	c := cwd[1]
+	if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+		return cwd
+	}
+	rest := cwd[2:]
+	if rest == "" {
+		rest = "/"
+	}
+	return strings.ToUpper(cwd[1:2]) + ":" + rest
 }
 
 func (s *Session) requestComplete(line, cwd string) {

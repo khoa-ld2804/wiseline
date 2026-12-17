@@ -83,6 +83,32 @@ func TestEscOnlyClosesPopup(t *testing.T) {
 	}
 }
 
+// A focus report while the popup is up goes to the shell and leaves the
+// popup in charge of the next Tab.
+func TestFocusReportKeepsPopup(t *testing.T) {
+	s, p := openPopup(t)
+	s.handleKeys([]byte("\x1b[O\x1b[I"))
+	if p.String() != "\x1b[O\x1b[I" || !s.renderer.PopupVisible() {
+		t.Fatalf("shell got %q, popup visible=%v", p.String(), s.renderer.PopupVisible())
+	}
+	p.Reset()
+	s.handleKeys([]byte("\t"))
+	if p.String() != "add " {
+		t.Fatalf("Tab sent %q, want the accepted suggestion", p.String())
+	}
+}
+
+func TestMsysToWindows(t *testing.T) {
+	for in, want := range map[string]string{
+		"/d/demo/shop": "D:/demo/shop", "/c": "C:/", "/c/": "C:/",
+		"/usr/bin": "/usr/bin", "/": "/", "": "", `C:\Users`: `C:\Users`, "/1/x": "/1/x",
+	} {
+		if got := msysToWindows(in); got != want {
+			t.Errorf("msysToWindows(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestResizeSyncsCursorRow(t *testing.T) {
 	s, p := openPopup(t)
 	s.outBuf.Reset()

@@ -714,6 +714,14 @@ pub const Session = struct {
             s.submitting = false;
         }
 
+        // KEY: focus reports (ConPTY turns on ?1004 at start) are not keys:
+        // pass them to the shell untouched, or a click outside the window
+        // would hide the popup and send the next Tab to the shell.
+        if (std.mem.eql(u8, kb, "\x1b[I") or std.mem.eql(u8, kb, "\x1b[O")) {
+            if (s.child) |*ch| _ = ch.write(kb) catch {};
+            return;
+        }
+
         // ghost accept: right/end/ctrl-e with a pending ghost
         if (uiMode(s.cfg) != .popup and s.ghost_tail.len > 0 and isGhostAccept(kb)) {
             s.insertTail(tick, s.ghost_tail);
@@ -1010,7 +1018,7 @@ pub const Session = struct {
         s.setOwned(&s.pending, line);
         // worker args are duped: the caller's tick arena dies this iteration
         const line_copy = s.alloc.dupe(u8, line) catch return;
-        const cwd_copy = s.alloc.dupe(u8, cwd) catch {
+        const cwd_copy = (if (builtin.os.tag == .windows) msysToWindows(s.alloc, cwd) else s.alloc.dupe(u8, cwd)) catch {
             s.alloc.free(line_copy);
             return;
         };
@@ -1723,7 +1731,6 @@ fn isHistoryKey(kb: []const u8) bool {
     return false;
 }
 
-
 /// splitKeys frames raw stdin bytes into whole key units (escape sequences
 /// and utf-8 runes stay together).
 fn splitKeys(alloc: Allocator, b: []const u8) ![][]const u8 {
@@ -2182,7 +2189,29 @@ fn fileExecutable(path: []const u8) bool {
     return c.access(pbuf[0..path.len :0].ptr, 1) == 0; // X_OK
 }
 
+/// msysToWindows turns a Git Bash path (/d/demo) into D:/demo so generators
+/// and file suggestions can run there; other paths come back unchanged.
+fn msysToWindows(alloc: Allocator, cwd: []const u8) Allocator.Error![]u8 {
+    const drive = cwd.len >= 2 and cwd[0] == '/' and std.ascii.isAlphabetic(cwd[1]) and (cwd.len == 2 or cwd[2] == '/');
+    if (!drive) return alloc.dupe(u8, cwd);
+    const rest = if (cwd.len == 2) "/" else cwd[2..];
+    return std.fmt.allocPrint(alloc, "{c}:{s}", .{ std.ascii.toUpper(cwd[1]), rest });
+}
+
 // ================= tests =================
+
+test "msysToWindows maps Git Bash drive paths only" {
+    const cases = [_][2][]const u8{
+        .{ "/d/demo/shop", "D:/demo/shop" }, .{ "/c", "C:/" },    .{ "/c/", "C:/" },
+        .{ "/usr/bin", "/usr/bin" },         .{ "/", "/" },       .{ "", "" },
+        .{ "C:\\Users", "C:\\Users" },       .{ "/1/x", "/1/x" },
+    };
+    for (cases) |tc| {
+        const got = try msysToWindows(std.testing.allocator, tc[0]);
+        defer std.testing.allocator.free(got);
+        try std.testing.expectEqualStrings(tc[1], got);
+    }
+}
 
 test "keyLen frames escapes and utf-8" {
     try std.testing.expectEqual(@as(usize, 3), keyLen("\x1b[C"));
