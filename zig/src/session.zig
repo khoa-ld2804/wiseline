@@ -302,8 +302,11 @@ pub const Session = struct {
         const saved = platform.Terminal.enableRaw() catch null;
         defer if (saved) |sv| platform.Terminal.restore(sv);
 
-        // clear stale output so cursor-relative draws stay honest
-        s.writeNow("\x1b[2J\x1b[3J\x1b[H");
+        // Blank screen + home so the model (empty at 0,0) matches the
+        // terminal and cursor-relative draws stay honest. No ESC[3J:
+        // scrollback is the user's, and most terminals keep the cleared
+        // screen in it.
+        s.writeNow("\x1b[2J\x1b[H");
 
         if (builtin.os.tag == .windows) {
             return s.runWindows();
@@ -417,7 +420,7 @@ pub const Session = struct {
             s.writeBuf();
 
             if (s.exit_code >= 0) {
-                s.writeNow("\x1bc");
+                s.restoreTerminal();
                 if (s.engine_thread) |t| t.join();
                 if (s.completion_thread) |t| t.join();
                 return @intCast(s.exit_code & 0xff);
@@ -494,7 +497,7 @@ pub const Session = struct {
                 const code = s.exit_code;
                 s.win_mu.unlock();
                 if (code >= 0) {
-                    s.writeNow("\x1bc");
+                    s.restoreTerminal();
                     if (s.engine_thread) |t| t.join();
                     if (s.completion_thread) |t| t.join();
                     return @intCast(code & 0xff);
@@ -870,6 +873,7 @@ pub const Session = struct {
     fn insertTail(s: *Session, tick: Allocator, tail: []const u8) void {
         s.renderer.clear(s.alloc, &s.out) catch {};
         if (s.child) |*ch| _ = ch.write(tail) catch {};
+        s.tracker.noteKey();
         s.preForwardSnapshot();
         s.await_echo = true;
         const st = s.tracker.state();
@@ -1153,10 +1157,20 @@ pub const Session = struct {
         }
     }
 
+    /// restoreTerminal runs once the shell exited: erase our popup/ghost,
+    /// then a soft reset (DECSTR: colours, cursor visibility, key modes,
+    /// margins). Not RIS: that also wipes the screen and scrollback.
+    fn restoreTerminal(s: *Session) void {
+        s.renderer.clear(s.alloc, &s.out) catch {};
+        s.writeBuf();
+        s.writeNow("\x1b[!p");
+    }
+
     /// writePty forwards bytes to the wrapped shell and snapshots the line
     /// for the echo gate (Go: `s.write(s.pty, kb)`).
     fn writePty(s: *Session, b: []const u8) void {
         if (s.child) |*ch| _ = ch.write(b) catch {};
+        s.tracker.noteKey();
         s.setOwned(&s.pre_forward_command, s.tracker.state().command);
         s.forwarded_at_ms = monoMs();
     }

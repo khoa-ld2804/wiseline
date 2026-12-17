@@ -49,6 +49,14 @@ pub const Tracker = struct {
     saw_prompt_paint: bool = false,
     /// pendingPromptEnd defers anchoring until paint bytes update the screen.
     pending_prompt_end: bool = false,
+    /// provisional: the PE anchor still follows the cursor. ConPTY can
+    /// deliver PE before the rest of the prompt paint (seen after a scroll:
+    /// `PS \r\n\n user@host\r PE \n$ `), so later paint moves the anchor
+    /// until the first forwarded key.
+    provisional: bool = false,
+    /// typeahead: a key was forwarded while no prompt was anchored; its echo
+    /// after PE is command text, so that anchor must not follow the cursor.
+    typeahead: bool = false,
 
     terminal_app_active: bool = false,
 
@@ -247,10 +255,14 @@ pub const Tracker = struct {
             t.terminal_app_active = false;
         }
 
-        // A deferred PE from a previous chunk: cursor now reflects the paint.
-        if (t.pending_prompt_end and b.len > 0) {
-            t.pending_prompt_end = false;
-            t.anchorAtCursor();
+        if (b.len > 0) {
+            if (t.pending_prompt_end) {
+                // A deferred PE from a previous chunk: cursor now reflects the paint.
+                t.pending_prompt_end = false;
+                t.anchorAtCursor();
+            } else if (t.provisional) {
+                t.anchorAtCursor();
+            }
         }
 
         const e = ev orelse return;
@@ -262,6 +274,7 @@ pub const Tracker = struct {
                 t.cmd_state.command_line_start_row = unknown;
                 try t.setCommand("");
                 t.pending_prompt_end = false;
+                t.provisional = false;
                 t.saw_prompt_paint = b.len > 0;
                 const c = t.term_screen.cursor();
                 t.debugHook("PS marker: cursor row={d} col={d}", .{ c.row, c.col });
@@ -291,6 +304,8 @@ pub const Tracker = struct {
         t.cmd_state.prompt_end_row = @intCast(c.row);
         t.cmd_state.prompt_end_col = @intCast(c.col);
         t.cmd_state.command_line_start_row = @intCast(t.logicalLineStart(c.row));
+        t.provisional = !t.typeahead;
+        t.typeahead = false;
         const h = debug_hook orelse return;
         // Go logs screen.RowText(r) with the anchor; build it lazily so the
         // zero-hook path never allocates.
@@ -315,6 +330,17 @@ pub const Tracker = struct {
         t.cmd_state.command_line_start_row = unknown;
         t.setCommandEmpty();
         t.cmd_state.cursor_offset = 0;
+        t.provisional = false;
+    }
+
+    /// noteKey records that the session forwarded input to the shell: the
+    /// anchor stops following the cursor. A key sent while no prompt is
+    /// anchored (and no full-screen app owns the terminal) is typeahead.
+    pub fn noteKey(t: *Tracker) void {
+        if (t.cmd_state.prompt_end_row == unknown and !t.terminal_app_active) {
+            t.typeahead = true;
+        }
+        t.provisional = false;
     }
 
     fn setCommandEmpty(t: *Tracker) void {

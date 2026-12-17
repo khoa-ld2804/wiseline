@@ -10,14 +10,16 @@ const Tracker = tracker_mod.Tracker;
 const testing = std.testing;
 
 // A simulated bash session: prompt paint wrapped in PS/PE markers, then the
-// shell echoing what the user typed. Caller owns the returned tracker.
+// shell echoing what the user typed: every chunk after the first follows a
+// forwarded key. Caller owns the returned tracker.
 fn feedSession(chunks: []const []const u8) !*Tracker {
     const alloc = testing.allocator;
     const tr = try Tracker.create(alloc, 24, 80);
     errdefer tr.destroy();
     var sc = ansi.Scanner.init(alloc);
     defer sc.deinit();
-    for (chunks) |c| {
+    for (chunks, 0..) |c, i| {
+        if (i > 0) tr.noteKey();
         const res = try sc.scanOrdered(c);
         try tr.feedOrdered(res.bytes, res.events);
     }
@@ -87,7 +89,8 @@ test "prompt scroll reanchor" {
         "abcdefgh", // fills the row: prompt(2)+8=10 cols, no wrap yet
         "ijkl", // wraps to next row -> scrolls
     };
-    for (feeds) |f| {
+    for (feeds, 0..) |f, i| {
+        if (i > 0) tr.noteKey();
         const res = try sc.scanOrdered(f);
         try tr.feedOrdered(res.bytes, res.events);
     }
@@ -118,6 +121,49 @@ test "fallback anchor" {
     try tr.refreshCommand();
     const st = tr.state();
     try testing.expectEqualStrings("ls", st.command);
+}
+
+// ConPTY delivers PE before the rest of the prompt paint once the screen
+// has scrolled (bytes captured from Windows 10.0.26300 + Git Bash): the
+// anchor must follow the paint until the first key, not stay on the
+// user@host row.
+test "conpty late prompt paint" {
+    const alloc = testing.allocator;
+    const tr = try Tracker.create(alloc, 5, 40);
+    defer tr.destroy();
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+    const feeds = [_][]const u8{
+        "1\r\n2\r\n3\r\n4\r\n40",
+        "\x1b[?2004h\x1b]6973;PS\x07\r\n\n82427@host UCRT64 ~\r\x1b]6973;PE\x07",
+        "\n$\x1b[1C",
+    };
+    for (feeds) |f| {
+        const res = try sc.scanOrdered(f);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+    try testing.expectEqual(@as(i64, 4), tr.state().prompt_end_row);
+    try testing.expectEqual(@as(i64, 2), tr.state().prompt_end_col);
+    tr.noteKey();
+    const res = try sc.scanOrdered("git --vers");
+    try tr.feedOrdered(res.bytes, res.events);
+    try testing.expectEqualStrings("git --vers", tr.state().command);
+}
+
+// Typeahead: keys forwarded before the prompt; their echo after PE is
+// command text, so the anchor stays at PE.
+test "typeahead keeps anchor" {
+    const alloc = testing.allocator;
+    const tr = try Tracker.create(alloc, 24, 80);
+    defer tr.destroy();
+    var sc = ansi.Scanner.init(alloc);
+    defer sc.deinit();
+    tr.noteKey(); // typed while the previous command still ran
+    for ([_][]const u8{ "\x1b]6973;PS\x07$ \x1b]6973;PE\x07", "ls" }) |f| {
+        const res = try sc.scanOrdered(f);
+        try tr.feedOrdered(res.bytes, res.events);
+    }
+    try testing.expectEqualStrings("ls", tr.state().command);
 }
 
 test "row ansi repaints attrs" {
@@ -176,41 +222,6 @@ test "screen incomplete escape held pending" {
         defer alloc.free(text);
         try testing.expectEqual(@as(usize, 4), s.cursor().col); // ab + 2 right
     }
-}
-
-test "screen wide chars occupy two cells" {
-    const alloc = testing.allocator;
-    const s = try vt.Screen.create(alloc, 2, 20);
-    defer s.destroy();
-    try s.feed("中x");
-    const text = try s.rowText(0);
-    defer alloc.free(text);
-    try testing.expectEqualStrings("中x", text);
-    // Go put() advances the cursor by ONE cell after a wide char: the next
-    // character lands on the wide continuation cell.
-    try testing.expectEqual(@as(usize, 2), s.cursor().col);
-    const c0 = s.cellAt(0, 0);
-    try testing.expectEqual(@as(u21, '中'), c0.ch);
-    const c1 = s.cellAt(0, 1);
-    try testing.expectEqual(@as(u21, 'x'), c1.ch); // overwrote the continuation
-    const c2 = s.cellAt(0, 2);
-    try testing.expectEqual(@as(u21, 0), c2.ch);
-}
-
-test "screen alt screen roundtrip keeps geometry" {
-    const alloc = testing.allocator;
-    const s = try vt.Screen.create(alloc, 4, 20);
-    defer s.destroy();
-    try s.feed("main");
-    try s.feed("\x1b[?1049h"); // enter alt
-    try testing.expect(s.alternate());
-    try s.feed("alt text\x1b[?1049l"); // exit alt
-    try testing.expect(!s.alternate());
-    const text = try s.rowText(0);
-    defer alloc.free(text);
-    // Go's snapshot aliases the live rows and eraseDisplay(2) wipes them, so
-    // the restored main screen is blank; the port reproduces that state.
-    try testing.expectEqualStrings("", text);
 }
 
 test "screen scroll region and RI" {

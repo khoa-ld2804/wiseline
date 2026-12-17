@@ -39,6 +39,14 @@ type Tracker struct {
 	sawPromptPaint bool
 	// pendingPromptEnd defers anchoring until paint bytes update the screen.
 	pendingPromptEnd bool
+	// provisional: the PE anchor still follows the cursor. ConPTY can
+	// deliver PE before the rest of the prompt paint (seen after a scroll:
+	// `PS \r\n\n user@host\r PE \n$ `), so later paint moves the anchor
+	// until the first forwarded key.
+	provisional bool
+	// typeahead: a key was forwarded while no prompt was anchored; its echo
+	// after PE is command text, so that anchor must not follow the cursor.
+	typeahead bool
 
 	terminalAppActive bool
 }
@@ -194,10 +202,15 @@ func (t *Tracker) process(bytes []byte, ev *Event) {
 		t.terminalAppActive = false
 	}
 
-	// A deferred PE from a previous chunk: cursor now reflects the paint.
-	if t.pendingPromptEnd && len(bytes) > 0 {
-		t.pendingPromptEnd = false
-		t.anchorAtCursor()
+	if len(bytes) > 0 {
+		switch {
+		case t.pendingPromptEnd:
+			// A deferred PE from a previous chunk: cursor now reflects the paint.
+			t.pendingPromptEnd = false
+			t.anchorAtCursor()
+		case t.provisional:
+			t.anchorAtCursor()
+		}
 	}
 
 	if ev == nil {
@@ -211,6 +224,7 @@ func (t *Tracker) process(bytes []byte, ev *Event) {
 		t.state.CommandLineStartRow = unknown
 		t.state.Command = ""
 		t.pendingPromptEnd = false
+		t.provisional = false
 		t.sawPromptPaint = len(bytes) > 0
 		psr, psc := t.screen.Cursor()
 		t.debugHook("PS marker: cursor row=%d col=%d", psr, psc)
@@ -236,7 +250,19 @@ func (t *Tracker) anchorAtCursor() {
 	t.state.PromptEndRow = r
 	t.state.PromptEndCol = c
 	t.state.CommandLineStartRow = t.logicalLineStart(r)
+	t.provisional = !t.typeahead
+	t.typeahead = false
 	t.debugHook("anchor PE at row=%d col=%d lineText=%q", r, c, t.screen.RowText(r))
+}
+
+// NoteKey records that the session forwarded input to the shell: the
+// anchor stops following the cursor. A key sent while no prompt is anchored
+// (and no full-screen app owns the terminal) is typeahead.
+func (t *Tracker) NoteKey() {
+	if t.state.PromptEndRow == unknown && !t.terminalAppActive {
+		t.typeahead = true
+	}
+	t.provisional = false
 }
 
 // DebugHook lets the session observe tracker state changes when triaging
@@ -255,6 +281,7 @@ func (t *Tracker) clearAnchor() {
 	t.state.CommandLineStartRow = unknown
 	t.state.Command = ""
 	t.state.CursorOffset = 0
+	t.provisional = false
 }
 
 // refreshCommand re-extracts the command line from the screen. Called once

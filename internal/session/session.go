@@ -231,6 +231,7 @@ func (s *Session) spawnChild(rows, cols int) error {
 		"WISTERM=1",
 		"WISELINE=1",
 		"WIS_BASH_INIT_FILE=1",
+		"WIS_WRAPPED=1", // rc hooks skip: no wis inside wis (Zig sets it too)
 		"TERM=xterm-256color",
 	)
 	if s.shell == history.Cmd {
@@ -343,8 +344,10 @@ func (s *Session) run() int {
 	}
 	defer func() { _ = xterm.Restore(fd, s.oldState) }()
 
-	// clear stale output so cursor-relative draws stay honest
-	s.writeNow("\x1b[2J\x1b[3J\x1b[H")
+	// Blank screen + home so the model (empty at 0,0) matches the terminal
+	// and cursor-relative draws stay honest. No ESC[3J: scrollback is the
+	// user's, and most terminals keep the cleared screen in it.
+	s.writeNow("\x1b[2J\x1b[H")
 
 	// resize passthrough (SIGWINCH on POSIX, console poll on Windows)
 	winch, stopResize := resizeSignal()
@@ -439,7 +442,12 @@ func (s *Session) run() int {
 		s.syncCursor()
 		s.writeBuf()
 		if exit >= 0 {
-			s.writeNow("\x1bc")
+			// Erase our popup/ghost, then a soft reset (DECSTR: colours,
+			// cursor visibility, key modes, margins). Not RIS: that also
+			// wipes the screen and scrollback.
+			s.renderer.Clear(&s.outBuf)
+			s.writeBuf()
+			s.writeNow("\x1b[!p")
 			return exit
 		}
 	}
@@ -976,6 +984,7 @@ func (s *Session) redrawUI() {
 
 func (s *Session) write(w io.Writer, b []byte) {
 	_, _ = w.Write(b)
+	s.tracker.NoteKey()
 	s.preForwardCommand = s.tracker.State().Command
 	s.forwardedAt = time.Now()
 }

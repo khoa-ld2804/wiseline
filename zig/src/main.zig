@@ -339,6 +339,7 @@ test {
     _ = @import("gen.zig");
     _ = @import("gen_test.zig");
     _ = @import("render_test.zig");
+    _ = @import("term/term_test.zig");
     _ = @import("config.zig");
     _ = @import("session.zig");
 }
