@@ -203,6 +203,11 @@ that echo; inshellisense-rs's popup arrives one update later (the Windows
 console paints at most every ~15.6 ms). The first branch list includes
 running `git branch`.
 
+Other shells, same test (key → popup, median): **cmd** 1.7 ms (Go) and
+1.8 ms (Zig), cmd itself echoes in 0.3 ms; **Git Bash** 18–20 ms for both
+builds, within bash's own echo time on this box (1–20 ms per key);
+inshellisense-rs on Git Bash 31 ms (it has no cmd support).
+
 ### Windows 11 — 1000 cold `complete` queries (2026-12-15)
 
 | Engine | median | p95 | peak memory | same list as Go |
