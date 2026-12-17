@@ -197,11 +197,25 @@ working set) of the autocomplete process, idle → after the runs.
 | **wis Go** 0.1.0-alpha.12 | **16.6 ms** | 108 / 18.0 ms | 6.0 → 6.9 MB |
 | inshellisense-rs 0.1.0 | 31.1 ms | 92 / 31.6 ms | 2.3 → 3.2 MB |
 
-PowerShell itself takes ~16 ms to echo a key (measured with no
-autocomplete at all), and wis draws the popup in the same screen update as
-that echo; inshellisense-rs's popup arrives one update later (the Windows
-console paints at most every ~15.6 ms). The first branch list includes
-running `git branch`.
+**Why wis is ahead.** wis computes a suggestion list in under a
+millisecond (its debug log); what decides the latency is the Windows console, which
+repaints at most once every ~15.6 ms, and PowerShell, which takes ~16 ms to
+echo a key (measured with no autocomplete running). So the question is
+whether the popup makes the same repaint as the echo:
+
+```
+you type "g" → PowerShell echoes "g" after ~16 ms
+popup written after the echo:  echo → repaint 1 · popup waits → repaint 2  ≈ 31 ms
+wis since alpha.12:            echo + popup in one write → repaint 1       ≈ 17 ms
+```
+
+When an echo starts a query, wis waits up to 4 ms for the answer and writes
+echo and popup together. A slow answer (the first branch list above, which
+runs `git branch`) lets the echo go after 4 ms, so typing never lags.
+inshellisense-rs's popup lands one repaint after the echo, the pattern wis
+had before. The Zig build also wakes on events instead of checking every
+~15.6 ms, and writes each screen update in one call: split into three
+writes, the console held the update for an extra repaint.
 
 Other shells, same test (key → popup, median): **cmd** 1.7 ms (Go) and
 1.8 ms (Zig), cmd itself echoes in 0.3 ms; **Git Bash** 18–20 ms for both
