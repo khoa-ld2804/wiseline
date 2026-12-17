@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -227,7 +228,16 @@ func (s *Session) spawnChild(rows, cols int) error {
 
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Args = argv
-	cmd.Env = append(os.Environ(),
+	env := os.Environ()
+	if runtime.GOOS == "windows" {
+		// Git Bash hands wis its PWD rewritten as C:/...; bash would keep that
+		// spelling (no ~ in \w). Let the shell work its directory out.
+		env = slices.DeleteFunc(env, func(e string) bool {
+			k, _, _ := strings.Cut(e, "=")
+			return strings.EqualFold(k, "PWD") || strings.EqualFold(k, "OLDPWD")
+		})
+	}
+	cmd.Env = append(env,
 		"WISTERM=1",
 		"WISELINE=1",
 		"WIS_BASH_INIT_FILE=1",

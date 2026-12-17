@@ -1471,6 +1471,15 @@ fn spawnChildImpl(s: *Session, rows: u16, cols: u16) !void {
     var env: std.ArrayListUnmanaged([]const u8) = .empty;
     if (builtin.os.tag == .windows) {
         try win_impl.environAlloc(s.alloc, &env);
+        // Git Bash hands wis its PWD rewritten as C:/...; bash would keep
+        // that spelling (no ~ in \w). Let the shell work its directory out.
+        var k: usize = 0;
+        while (k < env.items.len) {
+            const name = env.items[k][0 .. std.mem.indexOfScalar(u8, env.items[k], '=') orelse env.items[k].len];
+            if (std.ascii.eqlIgnoreCase(name, "PWD") or std.ascii.eqlIgnoreCase(name, "OLDPWD")) {
+                _ = env.orderedRemove(k);
+            } else k += 1;
+        }
     } else {
         var i: usize = 0;
         while (c.environ[i]) |entry| : (i += 1) {
