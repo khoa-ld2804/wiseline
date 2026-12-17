@@ -170,9 +170,13 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 ![Same keystrokes in four engines: wis Go and Zig on top, inshellisense-rs bottom left, Microsoft inshellisense bottom right failing to start](docs/wis-vs-inshellisense.gif)
 
 Same keystrokes on the same timeline, PowerShell 7 in Windows Terminal,
-Windows 11: wis (Go, Zig) on top, inshellisense-rs 0.1.0 bottom left,
-Microsoft inshellisense 0.1.2 (latest on npm) bottom right. The badges mark
-Tab, ↓ and Enter; everything else is typed at a normal pace.
+Windows 11: wis 0.1.0-alpha.11 (Go, Zig) on top, inshellisense-rs 0.1.0
+bottom left, Microsoft inshellisense 0.1.2 (latest on npm) bottom right.
+The badges mark Tab, ↓ and Enter; everything else is typed at a normal
+pace. The RAM figure in each header is the live working set of the
+autocomplete process alone (the shell inside is the same PowerShell for
+all four), sampled with every frame: about 20 MB for Go, 14 MB for Zig and
+inshellisense-rs.
 
 Microsoft inshellisense 0.1.2 does not start on Windows: its Windows build is
 a Node single-executable app whose native-module loader calls `require()`,
