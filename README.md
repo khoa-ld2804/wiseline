@@ -27,7 +27,7 @@ Same corpus, same shell scripts, same flags and config; the installer takes
 
 ## Status
 
-**Alpha 10** (`v0.1.0-alpha.10`) — one repo, two builds; see `docs/STAGES.md`.
+**Alpha 11** (`v0.1.0-alpha.11`) — one repo, two builds; see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
