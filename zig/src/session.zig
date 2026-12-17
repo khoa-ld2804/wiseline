@@ -245,6 +245,8 @@ pub const Session = struct {
     // SIGWINCH write one byte; an async task blocks reading it.
     wake_r: c_int = -1,
     wake_w: c_int = -1,
+    /// Windows: a completion request started this loop pass (awaitFreshResult).
+    just_requested: bool = false,
 
     // ---- entry point ----
 
@@ -298,7 +300,7 @@ pub const Session = struct {
         // KEY: completion data (spec index + history + usage log) builds in
         // the background — the shell is already up and the prompt is visible
         // while this runs. The publish check below brings it into the loop.
-        s.engine_thread = std.Thread.spawn(.{}, engineBuilder, .{s}) catch null;
+        s.engine_thread = std.Thread.spawn(.{ .stack_size = worker_stack }, engineBuilder, .{s}) catch null;
 
         const saved = platform.Terminal.enableRaw() catch null;
         defer if (saved) |sv| platform.Terminal.restore(sv);
@@ -431,13 +433,14 @@ pub const Session = struct {
 
     /// Windows loop (WINDOWS-PLAN.md IO map): console stdin and ConPTY
     /// output cannot be polled like fds, so reader threads block in
-    /// ReadFile and hand chunks through queues; the waiter publishes the
-    /// exit code; the console size is polled (no SIGWINCH). The tick stays
-    /// 8 ms.
+    /// ReadFile, hand chunks through queues and wake the loop; the waiter
+    /// publishes the exit code; the console size is polled every 250 ms
+    /// (no SIGWINCH).
     fn runWindows(s: *Session) u8 {
-        _ = std.Thread.spawn(.{}, windowsPtyReader, .{s}) catch null;
-        _ = std.Thread.spawn(.{}, windowsKeyReader, .{s}) catch null;
-        _ = std.Thread.spawn(.{}, windowsWaiter, .{s}) catch null;
+        win_impl.initLoopWaker();
+        _ = std.Thread.spawn(.{ .stack_size = reader_stack }, windowsPtyReader, .{s}) catch null;
+        _ = std.Thread.spawn(.{ .stack_size = reader_stack }, windowsKeyReader, .{s}) catch null;
+        _ = std.Thread.spawn(.{ .stack_size = reader_stack }, windowsWaiter, .{s}) catch null;
 
         var last_size = platform.Size{ .rows = 0, .cols = 0 };
         var last_poll_ms: i64 = monoMs() - 1000; // poll immediately once
@@ -447,7 +450,7 @@ pub const Session = struct {
             defer tick.deinit();
             const ta = tick.allocator();
 
-            win_impl.sleepTick();
+            win_impl.waitLoop(250);
 
             // console size poll (Go: the resizeSignal goroutine's poller)
             const now = monoMs();
@@ -490,6 +493,7 @@ pub const Session = struct {
 
             // suggestion work first so its UI bytes flush in the same write.
             s.maybeRequest();
+            s.awaitFreshResult();
             s.syncCursor();
             s.writeBuf();
 
@@ -558,10 +562,18 @@ pub const Session = struct {
             // whole batch (echo + popup erase/redraw) at once, never a
             // half-drawn box. Terminals without it ignore the mode.
             // Full-screen apps get their bytes untouched.
-            const sync = !s.tracker.terminalAppActive();
-            if (sync) fdWriteAll(1, "\x1b[?2026h");
-            fdWriteAll(1, s.out.items);
-            if (sync) fdWriteAll(1, "\x1b[?2026l");
+            //
+            // KEY: one write per frame. Split into start / bytes / end, the
+            // Windows console takes the lone start as "hold painting" and
+            // shows the frame a paint later (~15.6 ms per keystroke).
+            if (s.tracker.terminalAppActive()) {
+                fdWriteAll(1, s.out.items);
+            } else if (std.mem.concat(s.alloc, u8, &.{ "\x1b[?2026h", s.out.items, "\x1b[?2026l" })) |frame| {
+                defer s.alloc.free(frame);
+                fdWriteAll(1, frame);
+            } else |_| {
+                fdWriteAll(1, s.out.items); // OOM: unsynchronized beats nothing
+            }
             // KEY: truncate after writing — a flush that leaves the bytes in
             // the buffer makes the next writeBuf re-emit them (doubled output).
             s.out.clearRetainingCapacity();
@@ -1022,7 +1034,8 @@ pub const Session = struct {
             s.alloc.free(line_copy);
             return;
         };
-        const t = std.Thread.spawn(.{}, completionWorker, .{ s, seq, line_copy, cwd_copy }) catch {
+        if (builtin.os.tag == .windows) s.just_requested = true;
+        const t = std.Thread.spawn(.{ .stack_size = worker_stack }, completionWorker, .{ s, seq, line_copy, cwd_copy }) catch {
             // spawn failed (quota): complete inline — blocks the loop once
             completionWorker(s, seq, line_copy, cwd_copy);
             return;
@@ -1034,7 +1047,30 @@ pub const Session = struct {
     /// Writes one byte to the wake pipe (non-blocking, safe from a signal
     /// handler and from background threads working on this Session).
     fn wakePipeWrite(s: *Session) void {
+        if (builtin.os.tag == .windows) return win_impl.wakeLoop();
         wakeFdWrite(s.wake_w);
+    }
+
+    /// awaitFreshResult gives a request made this pass a moment to answer,
+    /// so its popup goes out in the same write as the echo that caused it.
+    ///
+    /// KEY (Windows): the pseudo-console paints at most once per ~15.6 ms;
+    /// written apart, echo and popup land in two paints and the popup shows
+    /// a frame late. A result usually takes well under a millisecond; a
+    /// slow one (generators) holds the echo back 4 ms at most.
+    fn awaitFreshResult(s: *Session) void {
+        if (!s.just_requested) return;
+        s.just_requested = false;
+        win_impl.armLoop(4);
+        while (true) {
+            s.res_mu.lock();
+            const ready = s.res_slot != null;
+            s.res_mu.unlock();
+            if (ready or win_impl.waitLoopArmed()) break;
+        }
+        s.takeResponse();
+        // a wake taken here may have been for new output: look again
+        win_impl.wakeLoop();
     }
 
     fn completionWorker(s: *Session, seq: i64, line: []const u8, cwd: []const u8) void {
@@ -1358,16 +1394,24 @@ fn windowsWaiter(s: *Session) void {
     s.exit_code = @as(i32, code);
     s.exited = true;
     s.win_mu.unlock();
+    win_impl.wakeLoop();
 }
 
-/// Queue push from a reader thread. OOM drops the chunk (c_allocator —
-/// near-fatal anyway); the queue is otherwise unbounded and drained at
-/// the loop's 8 ms cadence.
+/// Queue push from a reader thread, then a wake for the loop. OOM drops
+/// the chunk (c_allocator — near-fatal anyway); the queue is otherwise
+/// unbounded.
 fn pushWinChunk(s: *Session, q: *std.ArrayListUnmanaged(WinChunk), chunk: WinChunk) void {
     s.win_mu.lock();
-    defer s.win_mu.unlock();
     q.append(s.alloc, chunk) catch {};
+    s.win_mu.unlock();
+    win_impl.wakeLoop();
 }
+
+// KEY (Windows): Zig's default thread stack is 16 MiB and Windows commits
+// all of it up front, so four threads held ~54 MB of private memory.
+// Readers only loop over ReadFile with a 4 KiB chunk.
+const reader_stack: usize = if (builtin.os.tag == .windows) 256 * 1024 else std.Thread.SpawnConfig.default_stack_size;
+const worker_stack: usize = if (builtin.os.tag == .windows) 4 * 1024 * 1024 else std.Thread.SpawnConfig.default_stack_size;
 
 // ================= engine builder thread =================
 

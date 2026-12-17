@@ -93,6 +93,11 @@ extern "kernel32" fn GetConsoleScreenBufferInfo(handle: windows.HANDLE, out_info
 extern "kernel32" fn SetConsoleScreenBufferSize(handle: windows.HANDLE, size: COORD) callconv(.winapi) windows.BOOL;
 
 extern "kernel32" fn WaitForSingleObject(handle: windows.HANDLE, ms: windows.DWORD) callconv(.winapi) windows.DWORD;
+extern "kernel32" fn WaitForMultipleObjects(count: windows.DWORD, handles: [*]const windows.HANDLE, all: windows.BOOL, ms: windows.DWORD) callconv(.winapi) windows.DWORD;
+extern "kernel32" fn CreateEventW(attrs: ?*anyopaque, manual_reset: windows.BOOL, initial: windows.BOOL, name: ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn SetEvent(handle: windows.HANDLE) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn CreateWaitableTimerExW(attrs: ?*anyopaque, name: ?[*:0]const u16, flags: windows.DWORD, access: windows.DWORD) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn SetWaitableTimer(timer: windows.HANDLE, due: *const i64, period: i32, routine: ?*const anyopaque, arg: ?*anyopaque, resume_system: windows.BOOL) callconv(.winapi) windows.BOOL;
 extern "kernel32" fn GetExitCodeProcess(handle: windows.HANDLE, out_code: *windows.DWORD) callconv(.winapi) windows.BOOL;
 
 extern "kernel32" fn InitializeProcThreadAttributeList(
@@ -698,6 +703,59 @@ pub fn sleepTick() void {
     Sleep(8);
 }
 
+/// The session loop's wake-up: reader threads, the exit waiter and the
+/// completion worker signal the event; the loop sleeps on it instead of
+/// polling. KEY: Sleep and plain wait timeouts round up to the system
+/// timer step (~15.6 ms), and a keystroke crosses the loop three times
+/// (key, echo, result), so polling cost ~46 ms per key. The deadline comes
+/// from a high-resolution waitable timer, so short waits stay short.
+const LoopWaker = struct { event: windows.HANDLE, timer: windows.HANDLE };
+var loop_waker: ?LoopWaker = null;
+
+pub fn initLoopWaker() void {
+    const event = CreateEventW(null, .FALSE, .FALSE, null) orelse return;
+    const high_resolution: windows.DWORD = 0x2; // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (Windows 10 1803+)
+    const timer_all_access: windows.DWORD = 0x1F0003;
+    const timer = CreateWaitableTimerExW(null, null, high_resolution, timer_all_access) orelse
+        CreateWaitableTimerExW(null, null, 0, timer_all_access) orelse {
+        _ = CloseHandle(event);
+        return;
+    };
+    loop_waker = .{ .event = event, .timer = timer };
+}
+
+/// Wakes the loop (any thread).
+pub fn wakeLoop() void {
+    if (loop_waker) |w| _ = SetEvent(w.event);
+}
+
+/// Starts the deadline that waitLoopArmed ends at.
+pub fn armLoop(ms: u32) void {
+    const w = loop_waker orelse return;
+    const due: i64 = -@as(i64, ms) * 10_000; // relative, 100 ns units
+    _ = SetWaitableTimer(w.timer, &due, 0, null, null, .FALSE);
+}
+
+/// Sleeps until wakeLoop or the armed deadline; true when the deadline
+/// passed. Without a waker it falls back to the old tick.
+pub fn waitLoopArmed() bool {
+    const w = loop_waker orelse {
+        Sleep(8);
+        return true;
+    };
+    const handles = [2]windows.HANDLE{ w.event, w.timer };
+    const r = WaitForMultipleObjects(2, &handles, .FALSE, 0xFFFFFFFF);
+    if (r == 0) return false;
+    if (r != 1) Sleep(8); // WAIT_FAILED: never spin
+    return true;
+}
+
+/// Sleeps until wakeLoop or ms pass.
+pub fn waitLoop(ms: u32) void {
+    armLoop(ms);
+    _ = waitLoopArmed();
+}
+
 /// Closes a file/console handle (debug log teardown).
 pub fn closeHandle(h: windows.HANDLE) void {
     _ = CloseHandle(h);
@@ -940,7 +998,7 @@ pub fn runCaptured(allocator: std.mem.Allocator, argv: []const []const u8, cwd: 
     // A thread blocked in ReadFile, as Go reads it: no polling, and the end
     // of output is seen the moment the last writer closes.
     var reader: PipeReader = .{ .allocator = allocator, .pipe = out_r, .max_out = max_out };
-    const thread = std.Thread.spawn(.{}, PipeReader.run, .{&reader}) catch {
+    const thread = std.Thread.spawn(.{ .stack_size = 256 * 1024 }, PipeReader.run, .{&reader}) catch {
         _ = TerminateJobObject(job, 1);
         return null;
     };
