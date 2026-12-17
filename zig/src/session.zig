@@ -36,6 +36,7 @@ const win_impl = if (builtin.os.tag == .windows) @import("platform/windows.zig")
 
 // Parallel-worker-owned modules (code against the agreed contract).
 const term = @import("term/tracker.zig");
+const vt = @import("term/vt.zig");
 const ansi = @import("term/ansi.zig");
 const render = @import("render.zig");
 const history = @import("history.zig");
@@ -553,7 +554,14 @@ pub const Session = struct {
 
     fn writeBuf(s: *Session) void {
         if (s.out.items.len > 0) {
+            // KEY: synchronized output (DEC 2026): the terminal shows the
+            // whole batch (echo + popup erase/redraw) at once, never a
+            // half-drawn box. Terminals without it ignore the mode.
+            // Full-screen apps get their bytes untouched.
+            const sync = !s.tracker.terminalAppActive();
+            if (sync) fdWriteAll(1, "\x1b[?2026h");
             fdWriteAll(1, s.out.items);
+            if (sync) fdWriteAll(1, "\x1b[?2026l");
             // KEY: truncate after writing — a flush that leaves the bytes in
             // the buffer makes the next writeBuf re-emit them (doubled output).
             s.out.clearRetainingCapacity();
@@ -577,9 +585,18 @@ pub const Session = struct {
         const scan = s.scanner.scanOrdered(stripped orelse chunk) catch return;
         const clean = scan.bytes;
         const events = scan.events;
+        s.tracker.feedOrdered(clean, events) catch {};
         if (clean.len > 0) {
-            // erase-then-forward: our UI must never sit on top of new output
-            s.renderer.clear(s.alloc, &s.out) catch {};
+            // erase-then-forward: our UI must never sit on top of new output.
+            // KEY: the model has already taken this chunk, so it can tell
+            // when the output left the popup's rows alone (the echo of a
+            // typed key): then the popup stays up and the next result
+            // redraws it in place, instead of a blank frame per keystroke.
+            if (s.renderer.popupIntact(s.tracker)) {
+                s.renderer.clearGhost(s.alloc, &s.out) catch {};
+            } else {
+                s.renderer.clear(s.alloc, &s.out) catch {};
+            }
             s.out.appendSlice(s.alloc, clean) catch {};
         }
 
@@ -595,8 +612,6 @@ pub const Session = struct {
                 else => {},
             }
         }
-        s.tracker.feedOrdered(clean, events) catch {};
-
         if (prompt_start) {
             // A new prompt: reset per-command UI state.
             s.popup = .hidden;
@@ -750,10 +765,13 @@ pub const Session = struct {
         // capture the next Up/Down and history would stop at that line.
         s.no_popup = isHistoryKey(kb);
         s.need_repaint = false;
-        if (isCursorNavigation(kb) and !s.no_popup) {
-            s.renderer.clearGhost(s.alloc, &s.out) catch {};
-        } else {
+        // The popup stays up while typing (the next result redraws it in
+        // place); it goes when the line is submitted or a history line
+        // comes back.
+        if (s.no_popup or std.mem.indexOfAny(u8, kb, "\r\n") != null or std.mem.indexOfScalar(u8, kb, 0x03) != null) {
             s.renderer.clear(s.alloc, &s.out) catch {};
+        } else {
+            s.renderer.clearGhost(s.alloc, &s.out) catch {};
         }
         s.ghost_tail = "";
         s.await_echo = true;
@@ -871,7 +889,7 @@ pub const Session = struct {
 
     /// insertTail writes an accepted tail to the PTY (accept = synthetic input).
     fn insertTail(s: *Session, tick: Allocator, tail: []const u8) void {
-        s.renderer.clear(s.alloc, &s.out) catch {};
+        s.renderer.clearGhost(s.alloc, &s.out) catch {};
         if (s.child) |*ch| _ = ch.write(tail) catch {};
         s.tracker.noteKey();
         s.preForwardSnapshot();
@@ -1151,10 +1169,22 @@ pub const Session = struct {
         // popup half (popup + hybrid)
         if (mode != .ghost and s.ranked.len > 0 and s.popup != .dismissed and !s.no_popup) {
             s.popup = .visible; // fresh results re-arm the popup
-            s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint) catch {};
+            s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint, s.wordStartCol()) catch {};
         } else if (s.ranked.len == 0) {
             s.renderer.clear(s.alloc, &s.out) catch {};
         }
+    }
+
+    /// wordStartCol is the screen column where the word before the cursor
+    /// starts (the cursor itself after a space): the popup's anchor.
+    fn wordStartCol(s: *Session) usize {
+        const typed = s.tracker.commandBeforeCursor();
+        const start = if (std.mem.lastIndexOfAny(u8, typed, " \t")) |i| i + 1 else 0;
+        var cells: usize = 0;
+        var it = (std.unicode.Utf8View.init(typed[start..]) catch return s.tracker.state().cursor_col).iterator();
+        while (it.nextCodepoint()) |cp| cells += vt.runeWidth(cp);
+        const col = s.tracker.state().cursor_col;
+        return if (cells > col) 0 else col - cells;
     }
 
     /// restoreTerminal runs once the shell exited: erase our popup/ghost,
@@ -1693,19 +1723,6 @@ fn isHistoryKey(kb: []const u8) bool {
     return false;
 }
 
-fn isCursorNavigation(kb: []const u8) bool {
-    const forms = [_][]const u8{
-        "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D",
-        "\x1bOA", "\x1bOB", "\x1bOC", "\x1bOD",
-        "\x1b[H", "\x1b[1~", "\x1bOH", "\x1b[F", "\x1b[4~", "\x1bOF",
-        "\x1b[5~", "\x1b[6~",
-        "\x01", "\x02", "\x05", "\x06", "\x1bb", "\x1bf",
-    };
-    for (forms) |f| {
-        if (std.mem.eql(u8, kb, f)) return true;
-    }
-    return false;
-}
 
 /// splitKeys frames raw stdin bytes into whole key units (escape sequences
 /// and utf-8 runes stay together).
@@ -2190,13 +2207,10 @@ test "splitKeys keeps units whole" {
     try std.testing.expectEqualStrings("\x7f", units[4]);
 }
 
-test "isGhostAccept and isCursorNavigation" {
+test "isGhostAccept" {
     try std.testing.expect(isGhostAccept("\x1b[C"));
     try std.testing.expect(isGhostAccept("\x05"));
     try std.testing.expect(!isGhostAccept("\x1b[A"));
-    try std.testing.expect(isCursorNavigation("\x1b[D"));
-    try std.testing.expect(isCursorNavigation("\x1bb"));
-    try std.testing.expect(!isCursorNavigation("a"));
 }
 
 test "cursor report is found between keys" {

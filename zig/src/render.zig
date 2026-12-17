@@ -51,10 +51,15 @@ pub const Renderer = struct {
     popup_sig: u64 = 0,
     popup_top: i64 = 0, // first popup row, relative to the cursor row
     underlay: std.ArrayListUnmanaged(Underlay) = .empty, // what each popup row covers; empty = no popup
+    // Where the popup was drawn, to tell whether later output left it alone.
+    draw_top: usize = 0,
+    draw_row: usize = 0,
+    draw_epoch: u64 = 0,
 
     /// Underlay is the repaint of the cells one popup row covers.
     const Underlay = struct {
         col: usize,
+        end: usize,
         ansi: []u8, // owned
     };
 
@@ -167,8 +172,26 @@ pub const Renderer = struct {
 
     // ---- popup ----
 
+    /// popupIntact: the popup is on screen and the shell output fed since it
+    /// was drawn left its rows alone (same cursor row, no scroll or wipe,
+    /// the covered cells unchanged), so it can stay up instead of flashing
+    /// off and on around every echo.
+    pub fn popupIntact(r: *const Renderer, tr: *Tracker) bool {
+        if (!r.popupVisible()) return false;
+        const scr = tr.screen();
+        if (scr.cursor().row != r.draw_row or scr.epoch() != r.draw_epoch) return false;
+        for (r.underlay.items, 0..) |u, i| {
+            const now = scr.rowANSI(r.draw_top + i, u.col, u.end) catch return false;
+            defer scr.alloc.free(now);
+            if (!std.mem.eql(u8, now, u.ansi)) return false;
+        }
+        return true;
+    }
+
     /// DrawPopup paints the suggestion box (+ description pane) and captures the
-    /// underlay rows so Clear can repaint what was beneath.
+    /// underlay rows so Clear can repaint what was beneath. anchor_col is
+    /// where the box starts: the first column of the word being completed,
+    /// so the box stays put while that word is typed.
     pub fn drawPopup(
         r: *Renderer,
         alloc: Allocator,
@@ -177,6 +200,7 @@ pub const Renderer = struct {
         suggestions: []const spec.Suggestion,
         cursor: isize, // selected index
         argument_hint: ?[]const u8,
+        anchor_col: usize,
     ) Allocator.Error!void {
         if (suggestions.len == 0 and argument_hint == null) {
             try r.clear(alloc, out);
@@ -197,7 +221,9 @@ pub const Renderer = struct {
             @as(i64, @intCast(@min(r.cfg.max_suggestions, 5))) + 2,
         );
 
-        const sig = popupSignature(suggestions, cursor, argument_hint, placement);
+        var where_buf: [96]u8 = undefined;
+        const where = std.fmt.bufPrint(&where_buf, "{d},{d},{d},{d}", .{ anchor_col, region.first, region.last, st.cursor_row }) catch unreachable;
+        const sig = popupSignature(suggestions, cursor, argument_hint, placement) ^ std.hash.Fnv1a_64.hash(where);
         if (sig == r.popup_sig and r.popupVisible()) {
             return;
         }
@@ -229,19 +255,19 @@ pub const Renderer = struct {
         const desc_cells: i64 = description_width + 1;
         const side = desc.len != 0 and suggestions.len != 0 and cols_i >= list_cells + desc_cells;
         const box_cells: i64 = if (side) list_cells + desc_cells else list_cells;
-        // KEY: horizontal padding keeps the box at the cursor column (where the
-        // user is typing), clamped so the box never overflows the right edge —
-        // upstream emits this as repeated cursor-right before every row.
+        // KEY: horizontal padding keeps the box at the word being completed,
+        // clamped so the box never overflows the right edge — upstream emits
+        // this as repeated cursor-right before every row.
         const max_padding = @max(cols_i - box_cells, 0);
-        const cursor_col: i64 = @intCast(st.cursor_col);
+        const anchor: i64 = @intCast(anchor_col);
         // KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
-        // the cursor, the description goes right of it when both fit, else on
-        // its left (a prompt-width cursor in a ~100-column window: left).
-        const swap = side and cursor_col > max_padding;
+        // the anchor, the description goes right of it when both fit, else on
+        // its left (a prompt-width anchor in a ~100-column window: left).
+        const swap = side and anchor > max_padding;
         const padding = if (!side)
-            clampInt(cursor_col, 0, max_padding)
+            clampInt(anchor, 0, max_padding)
         else
-            @min(if (swap) @max(cursor_col - desc_cells, 0) else cursor_col, max_padding);
+            @min(if (swap) @max(anchor - desc_cells, 0) else anchor, max_padding);
 
         // KEY: page through the FULL list (paging inside the already-cut first
         // page showed nothing once the selection moved past it).
@@ -309,12 +335,15 @@ pub const Renderer = struct {
             const span = tr.screen().wideSpan(top + i, @intCast(padding), @intCast(padding + box_cells));
             const covered = try tr.screen().rowANSI(top + i, span.from, span.to);
             defer tr.screen().alloc.free(covered);
-            try r.underlay.append(alloc, .{ .col = span.from, .ansi = try alloc.dupe(u8, covered) });
+            try r.underlay.append(alloc, .{ .col = span.from, .end = span.to, .ansi = try alloc.dupe(u8, covered) });
             try emitPopupRow(alloc, out, row, i, @intCast(padding));
         }
         try out.appendSlice(alloc, ansi.sco_restore);
         try out.appendSlice(alloc, ansi.cursor_show);
         r.popup_sig = sig;
+        r.draw_top = top;
+        r.draw_row = st.cursor_row;
+        r.draw_epoch = tr.screen().epoch();
     }
 
     fn emitPopupRow(alloc: Allocator, out: *std.ArrayList(u8), row: []const u8, row_idx: usize, col: usize) Allocator.Error!void {

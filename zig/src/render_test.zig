@@ -195,7 +195,7 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
         suggestion("push", "Update remote refs", .subcommand),
     };
 
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
     try testing.expect(r.popupVisible());
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[?25l") != null); // CursorHide
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[s") != null); // SCOSave
@@ -206,13 +206,13 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
     // identical signature: no new bytes
     var out2: std.ArrayList(u8) = .empty;
     defer out2.deinit(alloc);
-    try r.drawPopup(alloc, &out2, tr, &ranked, 0, null);
+    try r.drawPopup(alloc, &out2, tr, &ranked, 0, null, tr.state().cursor_col);
     try testing.expectEqual(@as(usize, 0), out2.items.len);
 
     // empty suggestions + no hint: Clear repaints the underlay rows
     var out3: std.ArrayList(u8) = .empty;
     defer out3.deinit(alloc);
-    try r.drawPopup(alloc, &out3, tr, &.{}, 0, null);
+    try r.drawPopup(alloc, &out3, tr, &.{}, 0, null, tr.state().cursor_col);
     try testing.expect(!r.popupVisible());
     try testing.expect(out3.items.len > 0); // underlay repainted
 }
@@ -236,7 +236,7 @@ fn expectNoTrace(cols: usize, output: []const u8, n: usize) !void {
     defer r.deinit(alloc);
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
-    try r.drawPopup(alloc, &out, tr, items[0..n], 0, null);
+    try r.drawPopup(alloc, &out, tr, items[0..n], 0, null, tr.state().cursor_col);
     try testing.expect(r.popupVisible());
     try real.feed(out.items);
     const region = tr.popupRegion();
@@ -309,7 +309,7 @@ fn drawItemsAt(cols: u16, prompt: []const u8, n: usize, cursor: isize, icon1: ?[
     var ranked: [12]spec.Suggestion = undefined;
     for (0..n) |i| ranked[i] = suggestion(names[i], descs[i], .subcommand);
     if (n > 1) ranked[1].icon = icon1;
-    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null);
+    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null, tr.state().cursor_col);
 }
 
 test "drawPopup: moving past the first page shows the next page" {
@@ -371,7 +371,7 @@ test "drawPopup: too-small terminal draws nothing" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
     try testing.expectEqual(@as(usize, 0), out.items.len);
     try testing.expect(!r.popupVisible());
 }
@@ -390,7 +390,7 @@ test "drawPopup: ghost mode never draws the box" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
     try testing.expectEqual(@as(usize, 0), out.items.len);
     try testing.expect(!r.popupVisible());
 }

@@ -52,12 +52,14 @@ type Renderer struct {
 	popupSig uint64
 	popupTop int        // first popup row, relative to the cursor row
 	underlay []underlay // what each popup row covers; empty = no popup
+	// Where the popup was drawn, to tell whether later output left it alone.
+	drawTop, drawRow, drawEpoch int
 }
 
 // underlay is the repaint of the cells one popup row covers.
 type underlay struct {
-	col  int
-	ansi string
+	col, end int
+	ansi     string
 }
 
 // NewRenderer builds a renderer.
@@ -148,14 +150,37 @@ func PlacePopup(rowsAbove, commandLastRow, termRows, maxRows int) Placement {
 	return Placement{Above: true, MaxRows: min(maxRows, rowsAbove)}
 }
 
+// PopupIntact: the popup is on screen and the shell output fed since it
+// was drawn left its rows alone (same cursor row, no scroll or wipe, the
+// covered cells unchanged), so it can stay up instead of flashing off and
+// on around every echo.
+func (r *Renderer) PopupIntact(tr *term.Tracker) bool {
+	if !r.PopupVisible() {
+		return false
+	}
+	scr := tr.Screen()
+	if row, _ := scr.Cursor(); row != r.drawRow || scr.Epoch() != r.drawEpoch {
+		return false
+	}
+	for i, u := range r.underlay {
+		if scr.RowANSI(r.drawTop+i, u.col, u.end) != u.ansi {
+			return false
+		}
+	}
+	return true
+}
+
 // DrawPopup paints the suggestion box (+ description pane) and captures the
-// underlay rows so Clear can repaint what was beneath.
+// underlay rows so Clear can repaint what was beneath. anchorCol is where
+// the box starts: the first column of the word being completed, so the box
+// stays put while that word is typed.
 func (r *Renderer) DrawPopup(
 	out io.Writer,
 	tr *term.Tracker,
 	suggestions []spec.Suggestion,
 	cursor int, // selected index
 	argumentHint *string,
+	anchorCol int,
 ) {
 	if len(suggestions) == 0 && argumentHint == nil {
 		r.Clear(out)
@@ -170,7 +195,7 @@ func (r *Renderer) DrawPopup(
 	first, last := tr.PopupRegion()
 	placement := PlacePopup(first-tr.Screen().Known(), last, rows, min(r.cfg.MaxSuggestions, 5)+2)
 
-	sig := popupSignature(suggestions, cursor, argumentHint, placement)
+	sig := popupSignature(suggestions, cursor, argumentHint, placement) ^ hashOf(sprintf("%d,%d,%d,%d", anchorCol, first, last, st.CursorRow))
 	if sig == r.popupSig && r.PopupVisible() {
 		return
 	}
@@ -202,18 +227,18 @@ func (r *Renderer) DrawPopup(
 	if side {
 		boxCells = listCells + descCells
 	}
-	// KEY: horizontal padding keeps the box at the cursor column (where the
-	// user is typing), clamped so the box never overflows the right edge —
-	// upstream emits this as repeated cursor-right before every row.
-	padding := clampInt(st.CursorCol, 0, maxInt(cols-boxCells, 0))
+	// KEY: horizontal padding keeps the box at the word being completed,
+	// clamped so the box never overflows the right edge — upstream emits
+	// this as repeated cursor-right before every row.
+	padding := clampInt(anchorCol, 0, maxInt(cols-boxCells, 0))
 	// KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
-	// the cursor, the description goes right of it when both fit, else on
-	// its left (a prompt-width cursor in a ~100-column window: left).
+	// the anchor, the description goes right of it when both fit, else on
+	// its left (a prompt-width anchor in a ~100-column window: left).
 	swap := false
 	if side {
 		maxPadding := maxInt(cols-boxCells, 0)
-		swap = st.CursorCol > maxPadding
-		p := st.CursorCol
+		swap = anchorCol > maxPadding
+		p := anchorCol
 		if swap {
 			p = maxInt(p-descCells, 0)
 		}
@@ -279,7 +304,7 @@ func (r *Renderer) DrawPopup(
 	w(out, moveRows(r.popupTop))
 	for i, row := range box {
 		from, to := tr.Screen().WideSpan(top+i, padding, padding+boxCells)
-		r.underlay = append(r.underlay, underlay{from, tr.Screen().RowANSI(top+i, from, to)})
+		r.underlay = append(r.underlay, underlay{from, to, tr.Screen().RowANSI(top+i, from, to)})
 		if i > 0 {
 			w(out, moveDown(1))
 		}
@@ -289,6 +314,7 @@ func (r *Renderer) DrawPopup(
 	w(out, term.SCORestore)
 	w(out, term.CursorShow)
 	r.popupSig = sig
+	r.drawTop, r.drawRow, r.drawEpoch = top, st.CursorRow, tr.Screen().Epoch()
 }
 
 // clearPopup repaints the covered cells, so the real screen and the

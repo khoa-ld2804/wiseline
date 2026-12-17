@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mattn/go-runewidth"
 	xterm "golang.org/x/term"
 
 	"github.com/khoa-ld2804/wiseline/internal/config"
@@ -522,6 +523,15 @@ func (s *Session) takeCursorReport(kb []byte) []byte {
 
 func (s *Session) writeBuf() {
 	if s.outBuf.Len() > 0 {
+		// KEY: synchronized output (DEC 2026): the terminal shows the whole
+		// batch (echo + popup erase/redraw) at once, never a half-drawn box.
+		// Terminals without it ignore the mode. Full-screen apps get their
+		// bytes untouched.
+		if !s.tracker.TerminalAppActive() {
+			_, _ = s.stdout.WriteString(syncStart + s.outBuf.String() + syncEnd)
+			s.outBuf.Reset()
+			return
+		}
 		_, _ = s.stdout.WriteString(s.outBuf.String())
 		// KEY: truncate after writing — a flush that leaves the bytes in
 		// the buffer makes the next writeBuf re-emit them (doubled output).
@@ -532,6 +542,9 @@ func (s *Session) writeBuf() {
 func (s *Session) writeNow(b string) {
 	_, _ = s.stdout.WriteString(b)
 }
+
+// syncStart/syncEnd bracket one frame (DEC private mode 2026).
+const syncStart, syncEnd = "\x1b[?2026h", "\x1b[?2026l"
 
 // win32InputMode is DECSET/DECRST 9001 (win32-input-mode).
 var win32InputMode = [][]byte{[]byte("\x1b[?9001h"), []byte("\x1b[?9001l")}
@@ -567,9 +580,18 @@ func (s *Session) handlePTY(chunk []byte) {
 	}
 	chunk = stripWin32InputMode(chunk)
 	clean, events := s.scanner.ScanOrdered(chunk)
+	s.tracker.FeedOrdered(clean, events)
 	if len(clean) > 0 {
-		// erase-then-forward: our UI must never sit on top of new output
-		s.renderer.Clear(&s.outBuf)
+		// erase-then-forward: our UI must never sit on top of new output.
+		// KEY: the model has already taken this chunk, so it can tell when
+		// the output left the popup's rows alone (the echo of a typed key):
+		// then the popup stays up and the next result redraws it in place,
+		// instead of a blank frame on every keystroke.
+		if s.renderer.PopupIntact(s.tracker) {
+			s.renderer.ClearGhost(&s.outBuf)
+		} else {
+			s.renderer.Clear(&s.outBuf)
+		}
 		s.outBuf.WriteString(string(clean))
 	}
 
@@ -585,8 +607,6 @@ func (s *Session) handlePTY(chunk []byte) {
 			// nothing extra: tracker records cwd
 		}
 	}
-	s.tracker.FeedOrdered(clean, events)
-
 	if promptStart {
 		// A new prompt: reset per-command UI state.
 		s.popup = popupHidden
@@ -679,10 +699,12 @@ func (s *Session) handleKey(kb []byte) {
 	// capture the next Up/Down and history would stop at that line.
 	s.noPopup = isHistoryKey(kb)
 	s.needRepaint = false
-	if isCursorNavigation(kb) && !s.noPopup {
-		s.renderer.ClearGhost(&s.outBuf)
-	} else {
+	// The popup stays up while typing (the next result redraws it in place);
+	// it goes when the line is submitted or a history line comes back.
+	if s.noPopup || bytes.ContainsAny(kb, "\r\n") || bytes.Contains(kb, []byte{0x03}) {
 		s.renderer.Clear(&s.outBuf)
+	} else {
+		s.renderer.ClearGhost(&s.outBuf)
 	}
 	s.ghostTail = ""
 	s.awaitEcho = true
@@ -790,7 +812,7 @@ func (s *Session) echoResolved() bool {
 
 // insertTail writes an accepted tail to the PTY (accept = synthetic input).
 func (s *Session) insertTail(tail string) {
-	s.renderer.Clear(&s.outBuf)
+	s.renderer.ClearGhost(&s.outBuf)
 	s.write(s.pty, []byte(tail))
 	s.awaitEcho = true
 	cmd := []rune(s.tracker.State().Command)
@@ -986,10 +1008,18 @@ func (s *Session) redrawUI() {
 	// popup half (popup + hybrid)
 	if mode != render.GhostUI && len(s.ranked) > 0 && s.popup != popupDismissed && !s.noPopup {
 		s.popup = popupVisible // fresh results re-arm the popup
-		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint)
+		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint, s.wordStartCol())
 	} else if len(s.ranked) == 0 {
 		s.renderer.Clear(&s.outBuf)
 	}
+}
+
+// wordStartCol is the screen column where the word before the cursor
+// starts (the cursor itself after a space): the popup's anchor.
+func (s *Session) wordStartCol() int {
+	typed := s.tracker.CommandBeforeCursor()
+	word := typed[strings.LastIndexAny(typed, " \t")+1:]
+	return max(s.tracker.State().CursorCol-runewidth.StringWidth(word), 0)
 }
 
 func (s *Session) write(w io.Writer, b []byte) {
@@ -1048,18 +1078,6 @@ func isGhostAccept(kb []byte) bool {
 func isHistoryKey(kb []byte) bool {
 	switch string(kb) {
 	case "\x1b[A", "\x1b[B", "\x1bOA", "\x1bOB", "\x10", "\x0e": // Up, Down, Ctrl-P, Ctrl-N
-		return true
-	}
-	return false
-}
-
-func isCursorNavigation(kb []byte) bool {
-	switch string(kb) {
-	case "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D",
-		"\x1bOA", "\x1bOB", "\x1bOC", "\x1bOD",
-		"\x1b[H", "\x1b[1~", "\x1bOH", "\x1b[F", "\x1b[4~", "\x1bOF",
-		"\x1b[5~", "\x1b[6~",
-		"\x01", "\x02", "\x05", "\x06", "\x1bb", "\x1bf":
 		return true
 	}
 	return false

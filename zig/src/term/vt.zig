@@ -60,6 +60,11 @@ pub const Screen = struct {
     known: usize = 0,
     /// scrolled_off: rows left at the top, so a resize can bring some back.
     scrolled_off: bool = false,
+    /// row_epoch bumps whenever rows move or are wiped wholesale (scroll,
+    /// line insert/delete, erase display, alt switch, resize, shift):
+    /// anything drawn over the screen at an older epoch may sit on the
+    /// wrong rows.
+    row_epoch: u64 = 0,
 
     // scroll region
     top: usize,
@@ -141,6 +146,11 @@ pub const Screen = struct {
         return s.grid_cols;
     }
 
+    /// epoch counts wholesale row changes (see row_epoch).
+    pub fn epoch(s: *const Screen) u64 {
+        return s.row_epoch;
+    }
+
     /// Cursor returns the current cursor position.
     pub fn cursor(s: *const Screen) CursorPos {
         return .{ .row = s.cur_row, .col = s.cur_col };
@@ -174,6 +184,7 @@ pub const Screen = struct {
     /// KEY: the cursor's own line keeps its rows (cut at the new width). The
     /// shell redraws it after SIGWINCH by moving relative to its OLD layout.
     pub fn resize(s: *Screen, rows_in: usize, cols_in: usize) Allocator.Error!i64 {
+        s.row_epoch +%= 1;
         const n_rows = @max(rows_in, 1);
         const n_cols = @max(cols_in, 1);
         s.saved_row = @min(s.saved_row, n_rows - 1);
@@ -257,6 +268,7 @@ pub const Screen = struct {
     /// Shift moves the whole grid n rows down (up when negative) to line it
     /// up with the terminal; rows entering at the top are unknown.
     pub fn shift(s: *Screen, n: i64) Allocator.Error!void {
+        s.row_epoch +%= 1;
         const old = s.cells;
         const old_wrapped = s.wrapped;
         try s.allocGrid();
@@ -581,6 +593,7 @@ pub const Screen = struct {
     }
 
     fn setAlt(s: *Screen, on: bool) Allocator.Error!void {
+        s.row_epoch +%= 1;
         if (on == s.alt_screen) {
             return;
         }
@@ -745,6 +758,7 @@ pub const Screen = struct {
     }
 
     fn eraseDisplay(s: *Screen, mode: i64) void {
+        s.row_epoch +%= 1;
         switch (mode) {
             0 => { // cursor to end
                 s.eraseLine(0);
@@ -806,6 +820,7 @@ pub const Screen = struct {
     }
 
     fn scrollUp(s: *Screen) void {
+        s.row_epoch +%= 1;
         // shift rows up within the scroll region; the row that falls off the
         // top is reused as the fresh bottom row.
         const fallen = s.cells[s.top];
@@ -824,6 +839,7 @@ pub const Screen = struct {
     }
 
     fn scrollDown(s: *Screen) void {
+        s.row_epoch +%= 1;
         const fallen = s.cells[s.bottom];
         var r = s.bottom;
         while (r > s.top) : (r -= 1) {
@@ -836,6 +852,7 @@ pub const Screen = struct {
     }
 
     fn insertLines(s: *Screen, n_in: i64) Allocator.Error!void {
+        s.row_epoch +%= 1;
         if (s.cur_row < s.top or s.cur_row > s.bottom) {
             return;
         }
@@ -859,6 +876,7 @@ pub const Screen = struct {
     }
 
     fn deleteLines(s: *Screen, n_in: i64) Allocator.Error!void {
+        s.row_epoch +%= 1;
         if (s.cur_row < s.top or s.cur_row > s.bottom) {
             return;
         }

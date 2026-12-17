@@ -41,6 +41,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# No progress bar: it flickers over the output and makes Invoke-WebRequest
+# several times slower on Windows PowerShell 5.1.
+$ProgressPreference = "SilentlyContinue"
 $repo = "khoa-ld2804/wiseline"
 $rawBase = if ($env:WIS_RAW_BASE) { $env:WIS_RAW_BASE } else { "https://raw.githubusercontent.com/$repo/main/scripts" }
 $installUrl = "$rawBase/install.ps1"

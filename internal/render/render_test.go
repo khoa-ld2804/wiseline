@@ -35,7 +35,8 @@ func draw(cols int, s []spec.Suggestion, cursor int) string {
 
 func drawAt(cols int, prompt string, s []spec.Suggestion, cursor int) string {
 	var out bytes.Buffer
-	NewRenderer(DefaultConfig()).DrawPopup(&out, promptTracker(cols, prompt), s, cursor, nil)
+	tr := promptTracker(cols, prompt)
+	NewRenderer(DefaultConfig()).DrawPopup(&out, tr, s, cursor, nil, tr.State().CursorCol)
 	return out.String()
 }
 

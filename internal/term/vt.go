@@ -56,6 +56,10 @@ type Screen struct {
 	known int
 	// scrolledOff: rows left at the top, so a resize can bring some back.
 	scrolledOff bool
+	// epoch bumps whenever rows move or are wiped wholesale (scroll, line
+	// insert/delete, erase display, alt switch, resize, shift): anything
+	// drawn over the screen at an older epoch may sit on the wrong rows.
+	epoch int
 
 	// scroll region
 	top, bottom int
@@ -118,6 +122,9 @@ func (s *Screen) Known() int { return s.known }
 // ScrolledOff reports whether the terminal holds scrollback rows.
 func (s *Screen) ScrolledOff() bool { return s.scrolledOff }
 
+// Epoch counts wholesale row changes (see the field).
+func (s *Screen) Epoch() int { return s.epoch }
+
 // Resize changes the geometry the way terminals do: wrapped lines reflow,
 // and rows that no longer fit leave at the top. It returns how many rows
 // the cursor moved.
@@ -125,6 +132,7 @@ func (s *Screen) ScrolledOff() bool { return s.scrolledOff }
 // KEY: the cursor's own line keeps its rows (cut at the new width). The
 // shell redraws it after SIGWINCH by moving relative to its OLD layout.
 func (s *Screen) Resize(rows, cols int) int {
+	s.epoch++
 	rows, cols = max(rows, 1), max(cols, 1)
 	s.savedRow, s.savedCol = min(s.savedRow, rows-1), min(s.savedCol, cols-1)
 	if s.altScreen {
@@ -204,6 +212,7 @@ func (s *Screen) Resize(rows, cols int) int {
 // Shift moves the whole grid n rows down (up when negative) to line it up
 // with the terminal; rows entering at the top are unknown.
 func (s *Screen) Shift(n int) {
+	s.epoch++
 	old, oldWrapped := s.cells, s.wrapped
 	s.alloc()
 	for r := range old {
@@ -459,6 +468,7 @@ func (s *Screen) csi(params string, final byte) {
 }
 
 func (s *Screen) setAlt(on bool) {
+	s.epoch++
 	if on == s.altScreen {
 		return
 	}
@@ -594,6 +604,7 @@ func (s *Screen) put(r rune) {
 }
 
 func (s *Screen) eraseDisplay(mode int) {
+	s.epoch++
 	switch mode {
 	case 0: // cursor to end
 		s.eraseLine(0)
@@ -645,6 +656,7 @@ func (s *Screen) clearRow(r int) {
 }
 
 func (s *Screen) scrollUp() {
+	s.epoch++
 	// shift rows up within the scroll region
 	for r := s.top; r < s.bottom; r++ {
 		s.cells[r] = s.cells[r+1]
@@ -659,6 +671,7 @@ func (s *Screen) scrollUp() {
 }
 
 func (s *Screen) scrollDown() {
+	s.epoch++
 	for r := s.bottom; r > s.top; r-- {
 		s.cells[r] = s.cells[r-1]
 		s.wrapped[r] = s.wrapped[r-1]
@@ -668,6 +681,7 @@ func (s *Screen) scrollDown() {
 }
 
 func (s *Screen) insertLines(n int) {
+	s.epoch++
 	if s.curRow < s.top || s.curRow > s.bottom {
 		return
 	}
@@ -683,6 +697,7 @@ func (s *Screen) insertLines(n int) {
 }
 
 func (s *Screen) deleteLines(n int) {
+	s.epoch++
 	if s.curRow < s.top || s.curRow > s.bottom {
 		return
 	}

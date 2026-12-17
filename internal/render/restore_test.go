@@ -75,7 +75,7 @@ func TestPopupLeavesNoTrace(t *testing.T) {
 			first, last := tm.tr.PopupRegion()
 
 			var out bytes.Buffer
-			r.DrawPopup(&out, tm.tr, sugs(n), 0, nil)
+			r.DrawPopup(&out, tm.tr, sugs(n), 0, nil, tm.tr.State().CursorCol)
 			tm.real.Feed(out.Bytes())
 			if !r.PopupVisible() || len(tm.diff()) == 0 {
 				t.Fatalf("%s, %d items: no popup", name, n)
@@ -101,7 +101,7 @@ func TestPopupLeavesNoTrace(t *testing.T) {
 func TestPopupAboveTouchesPrompt(t *testing.T) {
 	tm := newTerminal(24, 80, strings.Repeat("x\r\n", 40)+ps+"$ "+pe+"git ")
 	var out bytes.Buffer
-	NewRenderer(DefaultConfig()).DrawPopup(&out, tm.tr, sugs(2), 0, nil)
+	NewRenderer(DefaultConfig()).DrawPopup(&out, tm.tr, sugs(2), 0, nil, tm.tr.State().CursorCol)
 	tm.real.Feed(out.Bytes())
 	if got := fmt.Sprint(tm.diff()); got != "[21 22]" {
 		t.Fatalf("covered rows %s, want [21 22]", got)
