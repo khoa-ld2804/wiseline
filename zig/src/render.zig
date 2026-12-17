@@ -254,20 +254,21 @@ pub const Renderer = struct {
         const list_cells: i64 = listWidth(cols) + 1;
         const desc_cells: i64 = description_width + 1;
         const side = desc.len != 0 and suggestions.len != 0 and cols_i >= list_cells + desc_cells;
-        const box_cells: i64 = if (side) list_cells + desc_cells else list_cells;
+        const box_cells: i64 = if (side) list_cells + desc_cells - 1 else list_cells; // one shared divider
         // KEY: horizontal padding keeps the box at the word being completed,
         // clamped so the box never overflows the right edge — upstream emits
         // this as repeated cursor-right before every row.
         const max_padding = @max(cols_i - box_cells, 0);
         const anchor: i64 = @intCast(anchor_col);
-        // KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
-        // the anchor, the description goes right of it when both fit, else on
-        // its left (a prompt-width anchor in a ~100-column window: left).
-        const swap = side and anchor > max_padding;
+        // KEY: the description always sits LEFT of the list (unlike
+        // inshellisense, which puts it right when it fits): the list stays at
+        // the word and the pane ends where the list starts; near the left
+        // edge the box shifts right just enough for the pane.
+        const swap = side;
         const padding = if (!side)
             clampInt(anchor, 0, max_padding)
         else
-            @min(if (swap) @max(anchor - desc_cells, 0) else anchor, max_padding);
+            @min(@max(anchor - desc_cells, 0), max_padding);
 
         // KEY: page through the FULL list (paging inside the already-cut first
         // page showed nothing once the selection moved past it).
@@ -299,13 +300,16 @@ pub const Renderer = struct {
                 const pane = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i]) else try alloc.dupe(u8, "");
                 defer alloc.free(pane);
                 const left = if (swap) pane else list;
-                const right = if (swap) list else pane;
-                // That panel ended: skip its column so the other stays aligned.
+                var right = if (swap) list else pane;
+                // KEY: one divider between the panels: the right one drops its
+                // left border, unless the left panel has ended, then the right
+                // panel's own border stands on the divider column.
                 const skip = if (left.len == 0)
-                    try std.fmt.allocPrint(alloc, "\x1b[{d}C", .{if (swap) desc_cells else list_cells})
+                    try std.fmt.allocPrint(alloc, "\x1b[{d}C", .{(if (swap) desc_cells else list_cells) - 1})
                 else
                     try alloc.dupe(u8, "");
                 defer alloc.free(skip);
+                if (left.len != 0 and std.mem.startsWith(u8, right, border_edge)) right = right[border_edge.len..];
                 box.appendAssumeCapacity(try std.mem.concat(alloc, u8, &.{ skip, left, right }));
             }
         } else {
@@ -456,8 +460,11 @@ fn descPaneRow(alloc: Allocator, line: []const u8) Allocator.Error![]u8 {
     return borderRow(alloc, body);
 }
 
+/// border_edge opens and closes every bordered row.
+const border_edge = "\x1b[0m│";
+
 fn borderRow(alloc: Allocator, body: []const u8) Allocator.Error![]u8 {
-    return std.mem.concat(alloc, u8, &.{ "\x1b[0m│", body, "\x1b[0m│" });
+    return std.mem.concat(alloc, u8, &.{ border_edge, body, border_edge });
 }
 
 fn activePrefix(alloc: Allocator, cfg: Config) Allocator.Error![]u8 {

@@ -225,24 +225,19 @@ func (r *Renderer) DrawPopup(
 	side := desc != "" && len(suggestions) > 0 && cols >= listCells+descCells
 	boxCells := listCells
 	if side {
-		boxCells = listCells + descCells
+		boxCells = listCells + descCells - 1 // one shared divider
 	}
 	// KEY: horizontal padding keeps the box at the word being completed,
 	// clamped so the box never overflows the right edge — upstream emits
 	// this as repeated cursor-right before every row.
 	padding := clampInt(anchorCol, 0, maxInt(cols-boxCells, 0))
-	// KEY: inshellisense's rule (0.1.2 _calculatePadding): the list stays at
-	// the anchor, the description goes right of it when both fit, else on
-	// its left (a prompt-width anchor in a ~100-column window: left).
-	swap := false
+	// KEY: the description always sits LEFT of the list (unlike
+	// inshellisense, which puts it right when it fits): the list stays at
+	// the word and the pane ends where the list starts; near the left edge
+	// the box shifts right just enough for the pane.
+	swap := side
 	if side {
-		maxPadding := maxInt(cols-boxCells, 0)
-		swap = anchorCol > maxPadding
-		p := anchorCol
-		if swap {
-			p = maxInt(p-descCells, 0)
-		}
-		padding = min(p, maxPadding)
+		padding = min(maxInt(anchorCol-descCells, 0), maxInt(cols-boxCells, 0))
 	}
 
 	// KEY: page through the FULL list (paging inside the already-cut first
@@ -271,8 +266,13 @@ func (r *Renderer) DrawPopup(
 			if swap {
 				left, right, leftCells = pane, list, descCells
 			}
+			// KEY: one divider between the panels: the right one drops its left
+			// border, unless the left panel has ended, then the right panel's
+			// own border stands on the divider column.
 			if left == "" {
-				left = sprintf("\x1b[%dC", leftCells) // that panel ended; skip its column
+				left = sprintf("\x1b[%dC", leftCells-1)
+			} else {
+				right = strings.TrimPrefix(right, borderEdge)
 			}
 			box = append(box, left+right)
 		}
@@ -378,8 +378,11 @@ func borderedRow(text string, style rowStyle, cols int) string {
 // cells, and one that wraps would push the whole screen down.
 func listWidth(cols int) int { return min(suggestionWidth, cols-1) }
 
+// borderEdge opens and closes every bordered row.
+const borderEdge = "\x1b[0m│"
+
 func borderRow(body string, width int) string {
-	return "\x1b[0m│" + body + "\x1b[0m│"
+	return borderEdge + body + borderEdge
 }
 
 func activePrefix(cfg Config) string {

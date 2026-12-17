@@ -57,11 +57,12 @@ func TestPopupPagesThroughFullList(t *testing.T) {
 }
 
 // Room right of the cursor: the description sits right of the list.
-func TestPopupDescriptionRightWhenItFits(t *testing.T) {
+// The description sits left of the list even when it would fit on the right.
+func TestPopupDescriptionLeftEvenWithRoomRight(t *testing.T) {
 	row := firstRow(draw(100, sugs(3), 0))
 	l, d := strings.Index(row, "item0"), strings.Index(row, "About entry 0")
-	if l < 0 || d < l {
-		t.Fatalf("want list then description on one row: %q", row)
+	if d < 0 || l < d {
+		t.Fatalf("want description then list on one row: %q", row)
 	}
 }
 
@@ -73,6 +74,15 @@ func TestPopupDescriptionLeftWhenNoRoom(t *testing.T) {
 	l, d := strings.Index(row, "item0"), strings.Index(row, "About entry 0")
 	if d < 0 || l < d {
 		t.Fatalf("want description then list on one row: %q", row)
+	}
+}
+
+// List and description share one divider, on either side.
+func TestPopupPanelsShareOneDivider(t *testing.T) {
+	for _, out := range []string{draw(100, sugs(3), 0), drawAt(93, `PS C:\Users\82427> `, sugs(3), 0)} {
+		if strings.Contains(out, borderEdge+borderEdge) || strings.Contains(out, "││") {
+			t.Fatalf("two borders between the panels: %q", firstRow(out))
+		}
 	}
 }
 

@@ -330,14 +330,14 @@ fn firstRow(out: []const u8) []const u8 {
     return rows.next().?;
 }
 
-test "drawPopup: room right of the cursor puts the description right of the list" {
+test "drawPopup: the description sits left of the list even with room on the right" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     try drawItems(100, 3, 0, &out);
     const first = firstRow(out.items);
     const l = std.mem.indexOf(u8, first, "item0").?;
     const d = std.mem.indexOf(u8, first, "Description of item0").?;
-    try testing.expect(l < d);
+    try testing.expect(d < l);
 }
 
 // inshellisense's rule: no room right of the cursor (a PowerShell prompt in
@@ -351,6 +351,19 @@ test "drawPopup: no room right of the cursor puts the description left" {
     const l = std.mem.indexOf(u8, first, "item0").?;
     const d = std.mem.indexOf(u8, first, "Description of item0").?;
     try testing.expect(d < l);
+}
+
+test "drawPopup: list and description share one divider, on either side" {
+    var right: std.ArrayList(u8) = .empty;
+    defer right.deinit(alloc);
+    try drawItems(100, 3, 0, &right);
+    var left: std.ArrayList(u8) = .empty;
+    defer left.deinit(alloc);
+    try drawItemsAt(93, "PS C:\\Users\\82427> ", 3, 0, null, &left);
+    for ([_][]const u8{ right.items, left.items }) |out| {
+        try testing.expect(std.mem.indexOf(u8, out, "\x1b[0m│\x1b[0m│") == null);
+        try testing.expect(std.mem.indexOf(u8, out, "││") == null);
+    }
 }
 
 test "drawPopup: narrow terminal stacks the description under the list" {
