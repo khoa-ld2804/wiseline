@@ -7,7 +7,7 @@ default. No Node, no C, no runtime.
 
 ## Status
 
-**Alpha 9** (`v0.1.0-alpha.9`) — the popup restores exactly what it covered and Up stays shell history. Alpha 8: generators run on Windows too (Job Object per run, so a timeout kills the whole tree). Alpha 7 merged this port into the wiseline repo; the posix session loop now runs on **Zig 0.17 `std.Io` async** (`Io.Select` over async reads + wake pipe; zero polling ticks). On top of alpha.5's **generator layer**: script /
+**Alpha 10** (`v0.1.0-alpha.10`) — your scrollback survives start and exit; on Windows, bash completion survives scrolling. Alpha 9: the popup restores exactly what it covered and Up stays shell history. Alpha 8: generators run on Windows too (Job Object per run, so a timeout kills the whole tree). Alpha 7 merged this port into the wiseline repo; the posix session loop now runs on **Zig 0.17 `std.Io` async** (`Io.Select` over async reads + wake pipe; zero polling ticks). On top of alpha.5's **generator layer**: script /
 template / glob / project-file generators with the token-context memo
 (`aws --profile`, filepaths/folders, git branches, npm scripts, cargo
 workspace…), and keystroke→ghost is now **~1 ms** (self-wakeup pipe; was
