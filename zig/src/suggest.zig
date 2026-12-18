@@ -57,15 +57,16 @@ pub const Engine = struct {
 
         const trailing_space = endsWithWhitespace(line);
         var suggestions: []model.Suggestion = &.{};
+        var arg_desc: ?[]const u8 = null;
 
         // First-word completion: exactly one token, no trailing space — the
         // user is still typing the command name.
         if (tokens.len == 1 and !trailing_space) {
             suggestions = try e.topLevelNameMatches(alloc, tokens[0].token);
         } else {
-            suggestions = try e.suggestionsFor(alloc, line, tokens, trailing_space, &active_token, cwd);
+            suggestions = try e.suggestionsFor(alloc, line, tokens, trailing_space, &active_token, &arg_desc, cwd);
         }
-        return .{ .suggestions = suggestions, .active_token = active_token };
+        return .{ .suggestions = suggestions, .active_token = active_token, .argument_description = arg_desc };
     }
 
     /// The ghost-text tail for the top suggestion, for UIs that only want
@@ -86,7 +87,7 @@ pub const Engine = struct {
         return null;
     }
 
-    fn suggestionsFor(e: Engine, alloc: Allocator, line: []const u8, tokens: []parser.CommandToken, trailing_space: bool, active_token: *?parser.CommandToken, cwd: []const u8) ![]model.Suggestion {
+    fn suggestionsFor(e: Engine, alloc: Allocator, line: []const u8, tokens: []parser.CommandToken, trailing_space: bool, active_token: *?parser.CommandToken, arg_desc: *?[]const u8, cwd: []const u8) ![]model.Suggestion {
         const cmd = tokens[0].token;
         const root = e.registry.getSpec(alloc, cmd) orelse return &.{};
 
@@ -102,11 +103,9 @@ pub const Engine = struct {
             (std.mem.startsWith(u8, partial, "-") or partialMatchesOption(result, partial));
         const completing_name = !trailing_space and !completing_option;
         if (result.from_option or !completing_option or result.end_of_options) {
+            // the popup shows it when the suggestions carry no description
             if (result.active_arg) |a| {
-                if (a.description orelse a.name) |d| {
-                    // argument description (JSON mode uses it)
-                    _ = d;
-                }
+                if (a.description orelse a.name) |d| arg_desc.* = try alloc.dupe(u8, d);
             }
         }
 
@@ -393,6 +392,20 @@ test "git trailing space ranks subcommands then options" {
     // options only after a subcommand level partial
     const c2 = try e.completion(a, "git status --l");
     try std.testing.expectEqualStrings("--long", c2.suggestions[0].name);
+}
+
+test "argument description for the active arg" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var reg = try wisc_registry.Registry.init(std.testing.allocator);
+    defer reg.deinit();
+    const e = Engine{ .registry = &reg };
+    const c = try e.completion(a, "git checkout fe");
+    try std.testing.expectEqualStrings("Branch, file, tag or commit to switch to", c.argument_description.?);
+    // typing an option is not filling the argument
+    const c2 = try e.completion(a, "git checkout --qu");
+    try std.testing.expect(c2.argument_description == null);
 }
 
 test "first word completion" {
