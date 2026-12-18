@@ -33,7 +33,7 @@ Same corpus, same shell scripts, same flags and config; the installer takes
 
 ## Status
 
-**Alpha 14** (`v0.1.0-alpha.14`) — one repo, two builds; see `docs/STAGES.md`.
+**Alpha 15** (`v0.1.0-alpha.15`) — one repo, two builds; see `docs/STAGES.md`.
 
 | Capability | State |
 |---|---|
