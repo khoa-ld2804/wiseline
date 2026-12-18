@@ -202,10 +202,10 @@ suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 The GIF is the first 25 s; the video below is the whole run (53 s, seven
 commands) and can be paused and scrubbed:
 
-https://github.com/user-attachments/assets/9c1c134b-8af0-47a5-9d21-dbd59e318e2a
+https://github.com/user-attachments/assets/0c2984a3-62e4-4572-bdd6-ff66b5ad0926
 
 Same keystrokes on the same timeline, PowerShell 7 in Windows Terminal,
-Windows 11: wis 0.1.0-alpha.14 (Go, Zig) on top, inshellisense-rs 0.1.0
+Windows 11: wis 0.1.0-alpha.15 (Go, Zig) on top, inshellisense-rs 0.1.0
 bottom left, Microsoft inshellisense 0.1.2 (latest on npm) bottom right.
 The badges mark Tab, ↓ and Enter; everything else is typed at a normal
 pace. Each header is about the autocomplete process alone (the shell
@@ -213,9 +213,9 @@ inside is the same PowerShell for all four):
 
 - **key** — key → popup for the last key, from replaying the same
   keystrokes through a pseudo-console timer. Median over the run's 131
-  keys: wis Go 16.7 ms, wis Zig 17.4 ms, inshellisense-rs 31.2 ms.
+  keys: wis Go 17.0 ms, wis Zig 16.8 ms, inshellisense-rs 31.2 ms.
 - **cpu** — Task Manager's scale (share of all 6 cores) over the last
-  second. Across the whole run wis used 0.5% (Go) and 0.3% (Zig) of one
+  second. Across the whole run wis used 0.8% (Go) and 0.3% (Zig) of one
   core; inshellisense-rs used 55%, and still 34% of a core sitting idle at
   the prompt.
 - **mem** — Task Manager's memory column (private working set), sampled
