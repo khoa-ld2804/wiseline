@@ -29,16 +29,20 @@ pub const Config = struct {
     use_nerd_font: bool = false,
     box_border_style: []const u8 = "square", // "square" | "rounded"
     active_background: []const u8 = "#7D56F4", // hex like #7D56F4
+    background: []const u8 = "#262626", // popup fill; "" or "none": no fill
 };
 
 /// DefaultConfig matches upstream defaults.
 pub fn defaultConfig() Config {
-    return .{ .mode = .hybrid, .max_suggestions = 5, .box_border_style = "square", .active_background = "#7D56F4" };
+    return .{ .mode = .hybrid, .max_suggestions = 5, .box_border_style = "square", .active_background = "#7D56F4", .background = "#262626" };
 }
 
 const suggestion_width = 40;
 const min_popup_width = 12;
 const description_width = 30;
+/// Narrower than this, a side pane is no use and the description goes under
+/// the list.
+const min_description_width = 15;
 const description_height = 5;
 
 /// Renderer tracks what it last drew so it can erase exactly that.
@@ -189,9 +193,10 @@ pub const Renderer = struct {
     }
 
     /// DrawPopup paints the suggestion box (+ description pane) and captures the
-    /// underlay rows so Clear can repaint what was beneath. anchor_col is
-    /// where the box starts: the first column of the word being completed,
-    /// so the box stays put while that word is typed.
+    /// underlay rows so Clear can repaint what was beneath. cursor_col is
+    /// the text cursor's column: the list's text starts there. match is the
+    /// word being typed; the part of each suggestion that matches it is
+    /// highlighted.
     pub fn drawPopup(
         r: *Renderer,
         alloc: Allocator,
@@ -200,7 +205,8 @@ pub const Renderer = struct {
         suggestions: []const spec.Suggestion,
         cursor: isize, // selected index
         argument_hint: ?[]const u8,
-        anchor_col: usize,
+        cursor_col: usize,
+        match: []const u8,
     ) Allocator.Error!void {
         if (suggestions.len == 0 and argument_hint == null) {
             try r.clear(alloc, out);
@@ -222,8 +228,8 @@ pub const Renderer = struct {
         );
 
         var where_buf: [96]u8 = undefined;
-        const where = std.fmt.bufPrint(&where_buf, "{d},{d},{d},{d}", .{ anchor_col, region.first, region.last, st.cursor_row }) catch unreachable;
-        const sig = popupSignature(suggestions, cursor, argument_hint, placement) ^ std.hash.Fnv1a_64.hash(where);
+        const where = std.fmt.bufPrint(&where_buf, "{d},{d},{d},{d}", .{ cursor_col, region.first, region.last, st.cursor_row }) catch unreachable;
+        const sig = popupSignature(suggestions, cursor, argument_hint, placement) ^ std.hash.Fnv1a_64.hash(where) ^ (std.hash.Fnv1a_64.hash(match) *% 31);
         if (sig == r.popup_sig and r.popupVisible()) {
             return;
         }
@@ -246,29 +252,40 @@ pub const Renderer = struct {
             return;
         }
 
-        // KEY: the description sits in a side pane right of the list when
-        // both fit (as inshellisense draws it); narrow terminals stack it
-        // under the list. Widths are rendered cells: padded() fills width-1,
-        // + 2 borders.
+        // KEY: the description sits in a side pane next to the list when both
+        // fit; narrow terminals stack it under the list. Widths are rendered
+        // cells: padded() fills width-1, + 2 borders.
+        // KEY: one predictable layout. The list's text starts at the cursor
+        // (its border one cell left) and moves only at the right edge. The
+        // description takes the left side when it fits there, else the
+        // right; with room for neither, it narrows into the roomier side
+        // (left on a tie), and below a usable width it goes under the list.
+        // padding is emitted as cursor-right on every row.
         const cols_i: i64 = @intCast(cols);
         const list_cells: i64 = listWidth(cols) + 1;
-        const desc_cells: i64 = description_width + 1;
-        const side = desc.len != 0 and suggestions.len != 0 and cols_i >= list_cells + desc_cells;
+        const cursor_i: i64 = @intCast(cursor_col);
+        const list_start = clampInt(cursor_i - 1, 0, @max(cols_i - list_cells, 0));
+        var desc_w: i64 = 0;
+        var swap = false;
+        if (desc.len != 0 and suggestions.len != 0) {
+            const room_left = list_start + 1; // pane cells left of the list, its right border shared
+            const room_right = cols_i - list_start - list_cells + 1;
+            if (room_left > description_width) {
+                desc_w = description_width;
+                swap = true;
+            } else if (room_right > description_width) {
+                desc_w = description_width;
+            } else if (room_left >= room_right and room_left > min_description_width) {
+                desc_w = room_left - 1;
+                swap = true;
+            } else if (room_right > min_description_width) {
+                desc_w = room_right - 1;
+            }
+        }
+        const side = desc_w > 0;
+        const desc_cells: i64 = desc_w + 1;
         const box_cells: i64 = if (side) list_cells + desc_cells - 1 else list_cells; // one shared divider
-        // KEY: horizontal padding keeps the box at the word being completed,
-        // clamped so the box never overflows the right edge — upstream emits
-        // this as repeated cursor-right before every row.
-        const max_padding = @max(cols_i - box_cells, 0);
-        const anchor: i64 = @intCast(anchor_col);
-        // KEY: the description always sits LEFT of the list (unlike
-        // inshellisense, which puts it right when it fits): the list stays at
-        // the word and the pane ends where the list starts; near the left
-        // edge the box shifts right just enough for the pane.
-        const swap = side;
-        const padding = if (!side)
-            clampInt(anchor, 0, max_padding)
-        else
-            @min(@max(anchor - desc_cells, 0), max_padding);
+        const padding: i64 = if (side and swap) list_start - desc_cells + 1 else list_start;
 
         // KEY: page through the FULL list (paging inside the already-cut first
         // page showed nothing once the selection moved past it).
@@ -279,7 +296,9 @@ pub const Renderer = struct {
         // Over the full list, so names don't shift while paging.
         const icons = hasIcons(suggestions, r.cfg.use_nerd_font);
 
-        const desc_lines: []const []const u8 = if (desc.len != 0) try wrapDescription(alloc, desc, cols) else &.{};
+        // stacked: the list's width; beside the list: the pane's
+        const room: usize = if (side) @intCast(desc_w + 2) else cols;
+        const desc_lines: []const []const u8 = if (desc.len != 0) try wrapDescription(alloc, desc, room) else &.{};
         defer if (desc.len != 0) {
             for (desc_lines) |line| alloc.free(line);
             alloc.free(desc_lines);
@@ -290,14 +309,18 @@ pub const Renderer = struct {
             box.deinit(alloc);
         }
         try box.ensureTotalCapacity(alloc, @intCast(draw_rows));
+        const bg = try boxBackground(alloc, r.cfg);
+        defer alloc.free(bg);
+        const edge = try rowEdge(alloc, bg);
+        defer alloc.free(edge);
         if (side) {
             for (0..@max(visible.len, @min(desc_lines.len, per))) |i| {
                 const list = if (i < visible.len)
-                    try suggestionRow(alloc, visible[i], @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg)
+                    try suggestionRow(alloc, visible[i], @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg, match)
                 else
                     try alloc.dupe(u8, "");
                 defer alloc.free(list);
-                const pane = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i]) else try alloc.dupe(u8, "");
+                const pane = if (i < desc_lines.len) try descPaneRow(alloc, desc_lines[i], desc_w, bg) else try alloc.dupe(u8, "");
                 defer alloc.free(pane);
                 const left = if (swap) pane else list;
                 var right = if (swap) list else pane;
@@ -309,19 +332,19 @@ pub const Renderer = struct {
                 else
                     try alloc.dupe(u8, "");
                 defer alloc.free(skip);
-                if (left.len != 0 and std.mem.startsWith(u8, right, border_edge)) right = right[border_edge.len..];
+                if (left.len != 0 and std.mem.startsWith(u8, right, edge)) right = right[edge.len..];
                 box.appendAssumeCapacity(try std.mem.concat(alloc, u8, &.{ skip, left, right }));
             }
         } else {
             for (visible, 0..) |s, i| {
-                box.appendAssumeCapacity(try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg));
+                box.appendAssumeCapacity(try suggestionRow(alloc, s, @as(isize, @intCast(start + i)) == cursor, cols, icons, r.cfg, match));
             }
             // description stacked under the suggestion box
             for (desc_lines) |line| {
                 if (box.items.len >= draw_rows - 1) {
                     break;
                 }
-                box.appendAssumeCapacity(try borderedRow(alloc, line, cols));
+                box.appendAssumeCapacity(try borderedRow(alloc, line, cols, bg));
             }
         }
         if (box.items.len == 0) {
@@ -342,6 +365,7 @@ pub const Renderer = struct {
             try r.underlay.append(alloc, .{ .col = span.from, .end = span.to, .ansi = try alloc.dupe(u8, covered) });
             try emitPopupRow(alloc, out, row, i, @intCast(padding));
         }
+        if (bg.len != 0) try out.appendSlice(alloc, ansi.reset); // the fill must not reach the shell's own output
         try out.appendSlice(alloc, ansi.sco_restore);
         try out.appendSlice(alloc, ansi.cursor_show);
         r.popup_sig = sig;
@@ -413,7 +437,7 @@ fn listWidth(cols: usize) i64 {
 
 // ---- row rendering ----
 
-fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize, icons: bool, cfg: Config) Allocator.Error![]u8 {
+fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize, icons: bool, cfg: Config, match: []const u8) Allocator.Error![]u8 {
     const width = listWidth(cols);
     var label = s.name;
     if (s.display_name) |dn| {
@@ -432,39 +456,95 @@ fn suggestionRow(alloc: Allocator, s: spec.Suggestion, active: bool, cols: usize
         const from_spec = icon.len != 0 and !std.mem.startsWith(u8, s.icon.?, "fig://");
         const one_cp = (std.unicode.utf8CountCodepoints(icon) catch 0) == 1;
         const vs16 = if (from_spec and one_cp) "\u{FE0F}" else "";
-        const name = try padded(alloc, label, width - 3);
+        const plain = try padded(alloc, label, width - 3);
+        defer alloc.free(plain);
+        const name = try highlightMatch(alloc, plain, match);
         defer alloc.free(name);
         break :blk try std.mem.concat(alloc, u8, &.{ slot, vs16, " ", name });
-    } else try padded(alloc, label, width);
+    } else blk: {
+        const plain = try padded(alloc, label, width);
+        defer alloc.free(plain);
+        break :blk try highlightMatch(alloc, plain, match);
+    };
     defer alloc.free(padded_text);
+    const bg = try boxBackground(alloc, cfg);
+    defer alloc.free(bg);
     if (active) {
         const pfx = try activePrefix(alloc, cfg);
         defer alloc.free(pfx);
-        const body = try std.mem.concat(alloc, u8, &.{ pfx, padded_text, ansi.reset, "\x1b[49m" });
+        const body = try std.mem.concat(alloc, u8, &.{ pfx, padded_text, ansi.reset, bg });
         defer alloc.free(body);
-        return borderRow(alloc, body);
+        return borderRow(alloc, body, bg);
     }
-    return borderRow(alloc, padded_text);
+    return borderRow(alloc, padded_text, bg);
 }
 
-fn borderedRow(alloc: Allocator, text: []const u8, cols: usize) Allocator.Error![]u8 {
-    const width = listWidth(cols);
-    const padded_text = try padded(alloc, text, width);
+fn borderedRow(alloc: Allocator, text: []const u8, cols: usize, bg: []const u8) Allocator.Error![]u8 {
+    const padded_text = try padded(alloc, text, listWidth(cols));
     defer alloc.free(padded_text);
-    return borderRow(alloc, padded_text);
+    return borderRow(alloc, padded_text, bg);
 }
 
-fn descPaneRow(alloc: Allocator, line: []const u8) Allocator.Error![]u8 {
-    const body = try padded(alloc, line, description_width);
+fn descPaneRow(alloc: Allocator, line: []const u8, width: i64, bg: []const u8) Allocator.Error![]u8 {
+    const body = try padded(alloc, line, width);
     defer alloc.free(body);
-    return borderRow(alloc, body);
+    return borderRow(alloc, body, bg);
 }
 
-/// border_edge opens and closes every bordered row.
-const border_edge = "\x1b[0m│";
+/// highlightMatch marks the start of text that matches what was typed
+/// (case-insensitive), bold yellow (caller frees). It ends with "normal
+/// weight, default foreground" only, so the row's background stays.
+fn highlightMatch(alloc: Allocator, text: []const u8, match: []const u8) Allocator.Error![]u8 {
+    if (match.len == 0 or match.len > text.len or !std.ascii.eqlIgnoreCase(text[0..match.len], match)) {
+        return alloc.dupe(u8, text);
+    }
+    const on = if (isTruecolor()) "\x1b[1;38;2;255;216;102m" else "\x1b[1;38;5;221m";
+    return std.mem.concat(alloc, u8, &.{ on, text[0..match.len], "\x1b[22;39m", text[match.len..] });
+}
 
-fn borderRow(alloc: Allocator, body: []const u8) Allocator.Error![]u8 {
-    return std.mem.concat(alloc, u8, &.{ border_edge, body, border_edge });
+/// rowEdge opens and closes every bordered row; the reset in it drops any
+/// color the row set, and bg brings the popup fill back.
+fn rowEdge(alloc: Allocator, bg: []const u8) Allocator.Error![]u8 {
+    return std.mem.concat(alloc, u8, &.{ ansi.reset, bg, "│" });
+}
+
+fn borderRow(alloc: Allocator, body: []const u8, bg: []const u8) Allocator.Error![]u8 {
+    const edge = try rowEdge(alloc, bg);
+    defer alloc.free(edge);
+    return std.mem.concat(alloc, u8, &.{ edge, body, edge });
+}
+
+/// boxBackground is the popup fill's SGR (caller frees), "" when there is
+/// none.
+fn boxBackground(alloc: Allocator, cfg: Config) Allocator.Error![]u8 {
+    const hex = std.mem.trimStart(u8, cfg.background, "#");
+    const valid = hex.len == 6 and for (hex) |c| {
+        if (!std.ascii.isHex(c)) break false;
+    } else true;
+    if (!valid) return alloc.dupe(u8, ""); // "none", empty or not a color
+    const rgb = hexToRGB(hex);
+    if (isTruecolor()) {
+        return std.fmt.allocPrint(alloc, "\x1b[48;2;{d};{d};{d}m", .{ rgb.r, rgb.g, rgb.b });
+    }
+    return std.fmt.allocPrint(alloc, "\x1b[48;5;{d}m", .{ansi256(rgb)});
+}
+
+/// ansi256 is the nearest xterm-256 color: the grey ramp for greys, else
+/// the 6x6x6 cube.
+fn ansi256(c: RGB) u8 {
+    if (c.r == c.g and c.g == c.b) {
+        if (c.r < 8) return 16;
+        if (c.r > 238) return 231;
+        return @intCast(232 + (@as(u16, c.r) - 8 + 5) / 10);
+    }
+    const q = struct {
+        fn f(v: u8) u16 {
+            if (v < 48) return 0;
+            if (v < 115) return 1;
+            return (@as(u16, v) - 35) / 40;
+        }
+    }.f;
+    return @intCast(16 + 36 * q(c.r) + 6 * q(c.g) + q(c.b));
 }
 
 fn activePrefix(alloc: Allocator, cfg: Config) Allocator.Error![]u8 {

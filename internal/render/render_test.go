@@ -3,12 +3,20 @@ package render
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/mattn/go-runewidth"
 
 	"github.com/khoa-ld2804/wiseline/internal/spec"
 	"github.com/khoa-ld2804/wiseline/internal/term"
 )
+
+var ansiSeq = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// stripANSI drops escape sequences, leaving what the row shows.
+func stripANSI(s string) string { return ansiSeq.ReplaceAllString(s, "") }
 
 func promptTracker(cols int, prompt string) *term.Tracker {
 	tr := term.NewTracker(24, cols)
@@ -36,7 +44,7 @@ func draw(cols int, s []spec.Suggestion, cursor int) string {
 func drawAt(cols int, prompt string, s []spec.Suggestion, cursor int) string {
 	var out bytes.Buffer
 	tr := promptTracker(cols, prompt)
-	NewRenderer(DefaultConfig()).DrawPopup(&out, tr, s, cursor, nil, tr.State().CursorCol)
+	NewRenderer(DefaultConfig()).DrawPopup(&out, tr, s, cursor, nil, tr.State().CursorCol, "")
 	return out.String()
 }
 
@@ -56,33 +64,107 @@ func TestPopupPagesThroughFullList(t *testing.T) {
 	}
 }
 
-// Room right of the cursor: the description sits right of the list.
-// The description sits left of the list even when it would fit on the right.
-func TestPopupDescriptionLeftEvenWithRoomRight(t *testing.T) {
-	row := firstRow(draw(100, sugs(3), 0))
+// longPrompt leaves room for the description left of the list.
+var longPrompt = strings.Repeat("x", 40) + "> "
+
+// The description takes the left side when it fits there.
+func TestPopupDescriptionLeftWhenItFits(t *testing.T) {
+	row := firstRow(drawAt(120, longPrompt, sugs(3), 0))
 	l, d := strings.Index(row, "item0"), strings.Index(row, "About entry 0")
 	if d < 0 || l < d {
 		t.Fatalf("want description then list on one row: %q", row)
 	}
 }
 
-// inshellisense's rule: no room right of the cursor (a PowerShell prompt in
-// a 93-column window, like the reported one) puts the description LEFT of
-// the list, which stays next to the cursor.
-func TestPopupDescriptionLeftWhenNoRoom(t *testing.T) {
+// Too little room left of the cursor: the description goes right.
+func TestPopupDescriptionRightWhenLeftTooNarrow(t *testing.T) {
 	row := firstRow(drawAt(93, `PS C:\Users\82427> `, sugs(3), 0))
 	l, d := strings.Index(row, "item0"), strings.Index(row, "About entry 0")
-	if d < 0 || l < d {
-		t.Fatalf("want description then list on one row: %q", row)
+	if l < 0 || d < l {
+		t.Fatalf("want list then description on one row: %q", row)
 	}
 }
 
-// List and description share one divider, on either side.
-func TestPopupPanelsShareOneDivider(t *testing.T) {
-	for _, out := range []string{draw(100, sugs(3), 0), drawAt(93, `PS C:\Users\82427> `, sugs(3), 0)} {
-		if strings.Contains(out, borderEdge+borderEdge) || strings.Contains(out, "││") {
-			t.Fatalf("two borders between the panels: %q", firstRow(out))
+// Whichever side the description takes, the list's text starts at the
+// cursor.
+func TestPopupListTextAtCursor(t *testing.T) {
+	for _, prompt := range []string{"$ ", `PS C:\Users\82427> `, longPrompt} {
+		tr := promptTracker(120, prompt)
+		var out bytes.Buffer
+		NewRenderer(DefaultConfig()).DrawPopup(&out, tr, sugs(3), 0, nil, tr.State().CursorCol, "")
+		row := firstRow(out.String())
+		pad := strings.Count(row[:strings.Index(row, "│")], "\x1b[1C")
+		textCol := pad + 1 // list first: its border, then its text
+		if strings.Index(row, "About entry 0") < strings.Index(row, "item0") {
+			textCol = pad + descriptionWidth + 1 // pane first, sharing the list's left border
 		}
+		if textCol != tr.State().CursorCol {
+			t.Errorf("prompt %q: list text at column %d, cursor at %d", prompt, textCol, tr.State().CursorCol)
+		}
+	}
+}
+
+// Room for the full description on neither side (an 84-column window with
+// a PowerShell prompt): the list stays at the cursor and the description
+// narrows into the roomier side.
+func TestPopupDescriptionNarrowsInsteadOfMovingTheList(t *testing.T) {
+	tr := promptTracker(84, `PS C:\Users\82427> `)
+	var out bytes.Buffer
+	NewRenderer(DefaultConfig()).DrawPopup(&out, tr, sugs(3), 0, nil, tr.State().CursorCol, "")
+	row := firstRow(out.String())
+	l, d := strings.Index(row, "item0"), strings.Index(row, "About entry 0")
+	if d < 0 || l < d {
+		t.Fatalf("want the description left of the list: %q", row)
+	}
+	pad := strings.Count(row[:strings.Index(row, "│")], "\x1b[1C")
+	paneCells := runewidth.StringWidth(stripANSI(row[strings.Index(row, "│"):strings.Index(row, "item0")]))
+	if pad+paneCells != tr.State().CursorCol {
+		t.Fatalf("list text at column %d, cursor at %d: %q", pad+paneCells, tr.State().CursorCol, row)
+	}
+	if paneCells-1 >= descriptionWidth {
+		t.Fatalf("pane not narrowed: %d cells", paneCells)
+	}
+}
+
+// List and description share one divider, on either side: three bars per
+// row.
+func TestPopupPanelsShareOneDivider(t *testing.T) {
+	for _, out := range []string{draw(100, sugs(3), 0), drawAt(120, longPrompt, sugs(3), 0)} {
+		if n := strings.Count(firstRow(out), "│"); n != 3 {
+			t.Fatalf("%d bars in a side-by-side row, want 3: %q", n, firstRow(out))
+		}
+	}
+}
+
+// The popup fill covers every row and is reset after the box; "none" turns
+// it off.
+func TestPopupBackgroundFill(t *testing.T) {
+	t.Setenv("COLORTERM", "truecolor")
+	got := draw(100, sugs(3), 0)
+	fill := "\x1b[48;2;38;38;38m"
+	if strings.Count(firstRow(got), fill) < 2 || !strings.Contains(got, fill+"│\x1b[0m") && !strings.HasSuffix(strings.Split(got, "\x1b[u")[0], "\x1b[0m") {
+		t.Fatalf("fill missing or not reset after the box: %q", firstRow(got))
+	}
+	cfg := DefaultConfig()
+	cfg.Background = "none"
+	var out bytes.Buffer
+	tr := promptTracker(100, "$ ")
+	NewRenderer(cfg).DrawPopup(&out, tr, sugs(3), 0, nil, tr.State().CursorCol, "")
+	if strings.Contains(out.String(), "\x1b[48;2;38;38;38m") {
+		t.Fatal(`"none" still fills the popup`)
+	}
+}
+
+// The typed part of each suggestion is highlighted; the row keeps its
+// background after it.
+func TestPopupHighlightsTypedMatch(t *testing.T) {
+	t.Setenv("COLORTERM", "truecolor")
+	var out bytes.Buffer
+	tr := promptTracker(100, "$ ")
+	NewRenderer(DefaultConfig()).DrawPopup(&out, tr, sugs(3), 0, nil, tr.State().CursorCol, "IT")
+	want := "\x1b[1;38;2;255;216;102mit\x1b[22;39mem1"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("no highlight on the typed part: %q", out.String())
 	}
 }
 

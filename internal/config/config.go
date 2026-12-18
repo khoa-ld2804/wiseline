@@ -104,6 +104,7 @@ type Config struct {
 	TruncateDescriptions bool   `toml:"truncate_descriptions"`
 	BoxBorderStyle       string `toml:"box_border_style"`
 	ActiveBackground     string `toml:"active_suggestion_background_color"`
+	PopupBackground      string `toml:"popup_background_color"`
 
 	Bindings Bindings       `toml:"bindings"`
 	Extra    map[string]any `toml:"-"`
@@ -119,6 +120,7 @@ func Default() *Config {
 		TruncateDescriptions: true,
 		BoxBorderStyle:       "square",
 		ActiveBackground:     "#7D56F4",
+		PopupBackground:      "#262626",
 		Bindings: Bindings{
 			NextSuggestion:     KeyBinding{Key: "down"},
 			PreviousSuggestion: KeyBinding{Key: "up"},
@@ -182,6 +184,9 @@ func merge(dst, src *Config) {
 	}
 	if src.ActiveBackground != "" {
 		dst.ActiveBackground = src.ActiveBackground
+	}
+	if src.PopupBackground != "" {
+		dst.PopupBackground = src.PopupBackground
 	}
 	if src.Bindings.NextSuggestion.Key != "" {
 		dst.Bindings.NextSuggestion = src.Bindings.NextSuggestion

@@ -107,6 +107,7 @@ ui                = "hybrid"    # "ghost" | "popup" | "hybrid"
 max_suggestions   = 5
 use_nerd_font     = false
 active_suggestion_background_color = "#7D56F4"
+popup_background_color = "#262626"   # fill behind the popup; "none" for no fill
 
 [bindings]
 next_suggestion     = { key = "down" }

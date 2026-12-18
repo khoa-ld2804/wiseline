@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mattn/go-runewidth"
 	xterm "golang.org/x/term"
 
 	"github.com/khoa-ld2804/wiseline/internal/config"
@@ -76,7 +75,8 @@ type Session struct {
 	noPopup       bool // until the next key: a recalled line or a resize
 	submitting    bool
 	awaitEcho     bool
-	justRequested bool // a completion request started this loop pass
+	justRequested bool   // a completion request started this loop pass
+	match         string // the word being completed, highlighted in the popup
 	echoModel     *editState
 	lastTyped     string
 	haveResultFor string
@@ -344,6 +344,7 @@ func (s *Session) run() int {
 		UseNerdFont:      s.cfg.UseNerdFont,
 		BoxBorderStyle:   s.cfg.BoxBorderStyle,
 		ActiveBackground: s.cfg.ActiveBackground,
+		Background:       s.cfg.PopupBackground,
 	})
 	s.resCh = make(chan suggestResponse, 8)
 
@@ -1003,6 +1004,10 @@ func (s *Session) applyResponse(res suggestResponse) {
 	s.debug("response: %d suggestions, active=%v", len(res.completion.Suggestions), res.completion.ActiveToken != nil)
 	s.ranked = res.completion.Suggestions
 	s.argHint = res.completion.ArgumentDescription
+	s.match = ""
+	if t := res.completion.ActiveToken; t != nil && !t.Complete {
+		s.match = t.Token
+	}
 	s.activeIdx = 0
 	s.navigated = false
 	if len(s.ranked) == 0 {
@@ -1065,18 +1070,10 @@ func (s *Session) redrawUI() {
 	// popup half (popup + hybrid)
 	if mode != render.GhostUI && len(s.ranked) > 0 && s.popup != popupDismissed && !s.noPopup {
 		s.popup = popupVisible // fresh results re-arm the popup
-		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint, s.wordStartCol())
+		s.renderer.DrawPopup(&s.outBuf, s.tracker, s.ranked, s.activeIdx, s.argHint, st.CursorCol, s.match)
 	} else if len(s.ranked) == 0 {
 		s.renderer.Clear(&s.outBuf)
 	}
-}
-
-// wordStartCol is the screen column where the word before the cursor
-// starts (the cursor itself after a space): the popup's anchor.
-func (s *Session) wordStartCol() int {
-	typed := s.tracker.CommandBeforeCursor()
-	word := typed[strings.LastIndexAny(typed, " \t")+1:]
-	return max(s.tracker.State().CursorCol-runewidth.StringWidth(word), 0)
 }
 
 func (s *Session) write(w io.Writer, b []byte) {

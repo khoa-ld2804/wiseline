@@ -195,24 +195,24 @@ test "drawPopup: draws, captures underlay, skips identical redraw, clears with r
         suggestion("push", "Update remote refs", .subcommand),
     };
 
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col, "");
     try testing.expect(r.popupVisible());
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[?25l") != null); // CursorHide
     try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[s") != null); // SCOSave
-    try testing.expect(std.mem.indexOf(u8, out.items, "\x1b[0m│") != null); // box border
+    try testing.expect(std.mem.indexOf(u8, out.items, "│") != null); // box border
     try testing.expect(std.mem.indexOf(u8, out.items, "status") != null);
     try testing.expect(std.mem.indexOf(u8, out.items, "Show the working tree status") != null); // desc pane
 
     // identical signature: no new bytes
     var out2: std.ArrayList(u8) = .empty;
     defer out2.deinit(alloc);
-    try r.drawPopup(alloc, &out2, tr, &ranked, 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out2, tr, &ranked, 0, null, tr.state().cursor_col, "");
     try testing.expectEqual(@as(usize, 0), out2.items.len);
 
     // empty suggestions + no hint: Clear repaints the underlay rows
     var out3: std.ArrayList(u8) = .empty;
     defer out3.deinit(alloc);
-    try r.drawPopup(alloc, &out3, tr, &.{}, 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out3, tr, &.{}, 0, null, tr.state().cursor_col, "");
     try testing.expect(!r.popupVisible());
     try testing.expect(out3.items.len > 0); // underlay repainted
 }
@@ -236,7 +236,7 @@ fn expectNoTrace(cols: usize, output: []const u8, n: usize) !void {
     defer r.deinit(alloc);
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
-    try r.drawPopup(alloc, &out, tr, items[0..n], 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out, tr, items[0..n], 0, null, tr.state().cursor_col, "");
     try testing.expect(r.popupVisible());
     try real.feed(out.items);
     const region = tr.popupRegion();
@@ -309,7 +309,7 @@ fn drawItemsAt(cols: u16, prompt: []const u8, n: usize, cursor: isize, icon1: ?[
     var ranked: [12]spec.Suggestion = undefined;
     for (0..n) |i| ranked[i] = suggestion(names[i], descs[i], .subcommand);
     if (n > 1) ranked[1].icon = icon1;
-    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, out, tr, ranked[0..n], cursor, null, tr.state().cursor_col, "");
 }
 
 test "drawPopup: moving past the first page shows the next page" {
@@ -330,27 +330,89 @@ fn firstRow(out: []const u8) []const u8 {
     return rows.next().?;
 }
 
-test "drawPopup: the description sits left of the list even with room on the right" {
+/// listAt is where the list's "item0" sits in a row; the pane's
+/// "Description of item0" holds an "item0" too.
+fn listAt(row: []const u8) usize {
+    const d = std.mem.indexOf(u8, row, "Description of item0") orelse return std.mem.indexOf(u8, row, "item0").?;
+    const first_hit = std.mem.indexOf(u8, row, "item0").?;
+    return if (first_hit == d + "Description of ".len) std.mem.lastIndexOf(u8, row, "item0").? else first_hit;
+}
+
+/// long_prompt leaves room for the description left of the list.
+const long_prompt = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx> ";
+
+test "drawPopup: the description takes the left side when it fits" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
-    try drawItems(100, 3, 0, &out);
+    try drawItemsAt(120, long_prompt, 3, 0, null, &out);
     const first = firstRow(out.items);
     const l = std.mem.indexOf(u8, first, "item0").?;
     const d = std.mem.indexOf(u8, first, "Description of item0").?;
     try testing.expect(d < l);
 }
 
-// inshellisense's rule: no room right of the cursor (a PowerShell prompt in
-// a 93-column window, like the reported one) puts the description LEFT of
-// the list, which stays next to the cursor.
-test "drawPopup: no room right of the cursor puts the description left" {
+// Whichever side the description takes, the list's text starts at the
+// cursor (prompt + "git ").
+test "drawPopup: the list's text starts at the cursor" {
+    for ([_][]const u8{ "$ ", "PS C:\\Users\\82427> ", long_prompt }) |prompt| {
+        var out: std.ArrayList(u8) = .empty;
+        defer out.deinit(alloc);
+        try drawItemsAt(120, prompt, 3, 0, null, &out);
+        const first = firstRow(out.items);
+        const border = std.mem.indexOf(u8, first, "│").?;
+        const pad = std.mem.count(u8, first[0..border], "\x1b[1C");
+        const l = listAt(first);
+        const d = std.mem.indexOf(u8, first, "Description of item0").?;
+        const text_col = if (d < l) pad + 31 else pad + 1; // pane first shares the list's left border
+        try testing.expectEqual(prompt.len + "git ".len, text_col);
+    }
+}
+
+// Too little room left of the cursor: the description goes right.
+test "drawPopup: too little room on the left puts the description right" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     try drawItemsAt(93, "PS C:\\Users\\82427> ", 3, 0, null, &out);
     const first = firstRow(out.items);
     const l = std.mem.indexOf(u8, first, "item0").?;
     const d = std.mem.indexOf(u8, first, "Description of item0").?;
+    try testing.expect(l < d);
+}
+
+// Room for the full description on neither side (an 84-column window with
+// a PowerShell prompt): the list stays at the cursor and the description
+// narrows into the roomier side.
+test "drawPopup: the description narrows instead of moving the list" {
+    const prompt = "PS C:\\Users\\82427> ";
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItemsAt(84, prompt, 3, 0, null, &out);
+    const first = firstRow(out.items);
+    const border = std.mem.indexOf(u8, first, "│").?;
+    const l = listAt(first);
+    const d = std.mem.indexOf(u8, first, "Description of item0").?;
     try testing.expect(d < l);
+    // pane cells: the bars and spaces between the first border and the list
+    // text, escapes skipped (the pane is plain ASCII here)
+    var cells: usize = 0;
+    var i = border;
+    while (i < l) {
+        if (first[i] == 0x1b) {
+            while (i < l and !std.ascii.isAlphabetic(first[i])) i += 1;
+            i += 1;
+            continue;
+        }
+        if (std.mem.startsWith(u8, first[i..], "│")) {
+            cells += 1;
+            i += "│".len;
+            continue;
+        }
+        cells += 1;
+        i += 1;
+    }
+    const pad = std.mem.count(u8, first[0..border], "\x1b[1C");
+    try testing.expectEqual(prompt.len + "git ".len, pad + cells);
+    try testing.expect(cells - 1 < 30);
 }
 
 test "drawPopup: list and description share one divider, on either side" {
@@ -359,11 +421,39 @@ test "drawPopup: list and description share one divider, on either side" {
     try drawItems(100, 3, 0, &right);
     var left: std.ArrayList(u8) = .empty;
     defer left.deinit(alloc);
-    try drawItemsAt(93, "PS C:\\Users\\82427> ", 3, 0, null, &left);
+    try drawItemsAt(120, long_prompt, 3, 0, null, &left);
     for ([_][]const u8{ right.items, left.items }) |out| {
-        try testing.expect(std.mem.indexOf(u8, out, "\x1b[0m│\x1b[0m│") == null);
-        try testing.expect(std.mem.indexOf(u8, out, "││") == null);
+        try testing.expectEqual(@as(usize, 3), std.mem.count(u8, firstRow(out), "│"));
     }
+}
+
+test "drawPopup: the popup fill covers every row; \"none\" turns it off" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    try drawItems(100, 3, 0, &out);
+    try testing.expect(std.mem.count(u8, firstRow(out.items), "\x1b[48;") >= 2);
+}
+
+test "drawPopup: the typed part of each suggestion is highlighted" {
+    const tr = try Tracker.create(alloc, 24, 100);
+    defer tr.destroy();
+    try feedTracker(tr, &.{ "\x1b]6973;PS\x07$ \x1b]6973;PE\x07", "git it" });
+    var r = render.Renderer.init(render.defaultConfig());
+    defer r.deinit(alloc);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(alloc);
+    const ranked = [_]spec.Suggestion{ suggestion("item0", "Description of item0", .subcommand), suggestion("item1", "Description of item1", .subcommand) };
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col, "IT");
+    try testing.expect(std.mem.indexOf(u8, out.items, "it\x1b[22;39mem1") != null);
+
+    var none = render.defaultConfig();
+    none.background = "none";
+    var r2 = render.Renderer.init(none);
+    defer r2.deinit(alloc);
+    var out2: std.ArrayList(u8) = .empty;
+    defer out2.deinit(alloc);
+    try r2.drawPopup(alloc, &out2, tr, &ranked, 0, null, tr.state().cursor_col, "");
+    try testing.expect(std.mem.count(u8, out2.items, "\x1b[48;") <= 1); // only the selected row
 }
 
 test "drawPopup: narrow terminal stacks the description under the list" {
@@ -384,7 +474,7 @@ test "drawPopup: too-small terminal draws nothing" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col, "");
     try testing.expectEqual(@as(usize, 0), out.items.len);
     try testing.expect(!r.popupVisible());
 }
@@ -403,7 +493,7 @@ test "drawPopup: ghost mode never draws the box" {
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(alloc);
     const ranked = [_]spec.Suggestion{suggestion("status", "", .subcommand)};
-    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col);
+    try r.drawPopup(alloc, &out, tr, &ranked, 0, null, tr.state().cursor_col, "");
     try testing.expectEqual(@as(usize, 0), out.items.len);
     try testing.expect(!r.popupVisible());
 }

@@ -36,7 +36,6 @@ const win_impl = if (builtin.os.tag == .windows) @import("platform/windows.zig")
 
 // Parallel-worker-owned modules (code against the agreed contract).
 const term = @import("term/tracker.zig");
-const vt = @import("term/vt.zig");
 const ansi = @import("term/ansi.zig");
 const render = @import("render.zig");
 const history = @import("history.zig");
@@ -196,6 +195,8 @@ pub const Session = struct {
     await_echo: bool = false,
     echo_model: ?EditState = null,
     last_typed: []const u8 = "",
+    /// The word being completed (owned), highlighted in the popup.
+    match: []const u8 = "",
     have_result_for: []const u8 = "",
 
     pre_forward_command: []const u8 = "",
@@ -266,6 +267,7 @@ pub const Session = struct {
             .use_nerd_font = s.cfg.use_nerd_font,
             .box_border_style = s.cfg.box_border_style,
             .active_background = s.cfg.active_background,
+            .background = s.cfg.popup_background,
         });
 
         s.spawnChild(size.rows, size.cols) catch |err| {
@@ -1129,6 +1131,7 @@ pub const Session = struct {
         s.debug("response: {d} suggestions, active={}", .{ res.completion.suggestions.len, res.completion.active_token != null });
         s.ranked = res.completion.suggestions;
         s.arg_hint = res.completion.argument_description;
+        s.setOwned(&s.match, if (res.completion.active_token) |t| (if (t.complete) "" else t.token) else "");
         s.active_idx = 0;
         s.navigated = false;
         if (s.ranked.len == 0) {
@@ -1213,22 +1216,10 @@ pub const Session = struct {
         // popup half (popup + hybrid)
         if (mode != .ghost and s.ranked.len > 0 and s.popup != .dismissed and !s.no_popup) {
             s.popup = .visible; // fresh results re-arm the popup
-            s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint, s.wordStartCol()) catch {};
+            s.renderer.drawPopup(s.alloc, &s.out, s.tracker, s.ranked, @intCast(s.active_idx), s.arg_hint, st.cursor_col, s.match) catch {};
         } else if (s.ranked.len == 0) {
             s.renderer.clear(s.alloc, &s.out) catch {};
         }
-    }
-
-    /// wordStartCol is the screen column where the word before the cursor
-    /// starts (the cursor itself after a space): the popup's anchor.
-    fn wordStartCol(s: *Session) usize {
-        const typed = s.tracker.commandBeforeCursor();
-        const start = if (std.mem.lastIndexOfAny(u8, typed, " \t")) |i| i + 1 else 0;
-        var cells: usize = 0;
-        var it = (std.unicode.Utf8View.init(typed[start..]) catch return s.tracker.state().cursor_col).iterator();
-        while (it.nextCodepoint()) |cp| cells += vt.runeWidth(cp);
-        const col = s.tracker.state().cursor_col;
-        return if (cells > col) 0 else col - cells;
     }
 
     /// restoreTerminal runs once the shell exited: erase our popup/ghost,

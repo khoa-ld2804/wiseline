@@ -28,18 +28,22 @@ type Config struct {
 	UseNerdFont      bool
 	BoxBorderStyle   string // "square" | "rounded"
 	ActiveBackground string // hex like #7D56F4
+	Background       string // popup fill, hex like #262626; "" or "none": no fill
 }
 
 // DefaultConfig matches upstream defaults.
 func DefaultConfig() Config {
-	return Config{Mode: HybridUI, MaxSuggestions: 5, BoxBorderStyle: "square", ActiveBackground: "#7D56F4"}
+	return Config{Mode: HybridUI, MaxSuggestions: 5, BoxBorderStyle: "square", ActiveBackground: "#7D56F4", Background: "#262626"}
 }
 
 const (
-	suggestionWidth   = 40
-	minPopupWidth     = 12
-	descriptionWidth  = 30
-	descriptionHeight = 5
+	suggestionWidth  = 40
+	minPopupWidth    = 12
+	descriptionWidth = 30
+	// minDescriptionWidth: narrower than this, a side pane is no use and the
+	// description goes under the list.
+	minDescriptionWidth = 15
+	descriptionHeight   = 5
 )
 
 // Renderer tracks what it last drew so it can erase exactly that.
@@ -171,16 +175,17 @@ func (r *Renderer) PopupIntact(tr *term.Tracker) bool {
 }
 
 // DrawPopup paints the suggestion box (+ description pane) and captures the
-// underlay rows so Clear can repaint what was beneath. anchorCol is where
-// the box starts: the first column of the word being completed, so the box
-// stays put while that word is typed.
+// underlay rows so Clear can repaint what was beneath. cursorCol is the
+// text cursor's column: the list's text starts there. match is the word
+// being typed; the part of each suggestion that matches it is highlighted.
 func (r *Renderer) DrawPopup(
 	out io.Writer,
 	tr *term.Tracker,
 	suggestions []spec.Suggestion,
 	cursor int, // selected index
 	argumentHint *string,
-	anchorCol int,
+	cursorCol int,
+	match string,
 ) {
 	if len(suggestions) == 0 && argumentHint == nil {
 		r.Clear(out)
@@ -195,7 +200,7 @@ func (r *Renderer) DrawPopup(
 	first, last := tr.PopupRegion()
 	placement := PlacePopup(first-tr.Screen().Known(), last, rows, min(r.cfg.MaxSuggestions, 5)+2)
 
-	sig := popupSignature(suggestions, cursor, argumentHint, placement) ^ hashOf(sprintf("%d,%d,%d,%d", anchorCol, first, last, st.CursorRow))
+	sig := popupSignature(suggestions, cursor, argumentHint, placement) ^ hashOf(sprintf("%d,%d,%d,%d,%s", cursorCol, first, last, st.CursorRow, match))
 	if sig == r.popupSig && r.PopupVisible() {
 		return
 	}
@@ -217,27 +222,38 @@ func (r *Renderer) DrawPopup(
 		return
 	}
 
-	// KEY: the description sits in a side pane right of the list when both
-	// fit (as inshellisense draws it); narrow terminals stack it under the
-	// list. Widths are rendered cells: padded() fills width-1, + 2 borders.
+	// KEY: one predictable layout. The list's text starts at the cursor
+	// (its border one cell left) and moves only at the right edge. The
+	// description takes the left side when it fits there, else the right;
+	// with room for neither, it narrows into the roomier side (left on a
+	// tie), and below a usable width it goes under the list. Widths are
+	// rendered cells: padded(w) fills w-1, + 2 borders, one shared with the
+	// list; padding is emitted as cursor-right on every row.
 	listCells := listWidth(cols) + 1
-	descCells := descriptionWidth + 1
-	side := desc != "" && len(suggestions) > 0 && cols >= listCells+descCells
-	boxCells := listCells
+	listStart := clampInt(cursorCol-1, 0, maxInt(cols-listCells, 0))
+	descW, swap := 0, false
+	if desc != "" && len(suggestions) > 0 {
+		roomLeft := listStart + 1 // pane cells left of the list, its right border shared
+		roomRight := cols - listStart - listCells + 1
+		switch {
+		case roomLeft > descriptionWidth:
+			descW, swap = descriptionWidth, true
+		case roomRight > descriptionWidth:
+			descW = descriptionWidth
+		case roomLeft >= roomRight && roomLeft > minDescriptionWidth:
+			descW, swap = roomLeft-1, true
+		case roomRight > minDescriptionWidth:
+			descW = roomRight - 1
+		}
+	}
+	side := descW > 0
+	descCells := descW + 1
+	boxCells, padding := listCells, listStart
 	if side {
 		boxCells = listCells + descCells - 1 // one shared divider
-	}
-	// KEY: horizontal padding keeps the box at the word being completed,
-	// clamped so the box never overflows the right edge — upstream emits
-	// this as repeated cursor-right before every row.
-	padding := clampInt(anchorCol, 0, maxInt(cols-boxCells, 0))
-	// KEY: the description always sits LEFT of the list (unlike
-	// inshellisense, which puts it right when it fits): the list stays at
-	// the word and the pane ends where the list starts; near the left edge
-	// the box shifts right just enough for the pane.
-	swap := side
-	if side {
-		padding = min(maxInt(anchorCol-descCells, 0), maxInt(cols-boxCells, 0))
+		if swap {
+			padding = listStart - descCells + 1
+		}
 	}
 
 	// KEY: page through the FULL list (paging inside the already-cut first
@@ -250,17 +266,22 @@ func (r *Renderer) DrawPopup(
 
 	var descLines []string
 	if desc != "" {
-		descLines = wrapDescription(desc, cols)
+		room := cols // stacked: the list's width
+		if side {
+			room = descW + 2
+		}
+		descLines = wrapDescription(desc, room)
 	}
+	bg := boxBackground(r.cfg)
 	var box []string
 	if side {
 		for i := range max(len(visible), min(len(descLines), per)) {
 			list, pane := "", ""
 			if i < len(visible) {
-				list = suggestionRow(visible[i], start+i == cursor, cols, icons, r.cfg)
+				list = suggestionRow(visible[i], start+i == cursor, cols, icons, r.cfg, match)
 			}
 			if i < len(descLines) {
-				pane = borderRow(padded(descLines[i], descriptionWidth), descriptionWidth)
+				pane = borderRow(padded(descLines[i], descW), bg)
 			}
 			left, right, leftCells := list, pane, listCells
 			if swap {
@@ -272,20 +293,20 @@ func (r *Renderer) DrawPopup(
 			if left == "" {
 				left = sprintf("\x1b[%dC", leftCells-1)
 			} else {
-				right = strings.TrimPrefix(right, borderEdge)
+				right = strings.TrimPrefix(right, rowEdge(bg))
 			}
 			box = append(box, left+right)
 		}
 	} else {
 		for i, s := range visible {
-			box = append(box, suggestionRow(s, start+i == cursor, cols, icons, r.cfg))
+			box = append(box, suggestionRow(s, start+i == cursor, cols, icons, r.cfg, match))
 		}
 		// description stacked under the suggestion box
 		for _, line := range descLines {
 			if len(box) >= drawRows-1 {
 				break
 			}
-			box = append(box, borderedRow(line, descStyle, cols))
+			box = append(box, borderedRow(line, cols, bg))
 		}
 	}
 	if len(box) == 0 {
@@ -310,6 +331,9 @@ func (r *Renderer) DrawPopup(
 		}
 		w(out, strings.Repeat("\x1b[1C", padding))
 		w(out, row)
+	}
+	if bg != "" {
+		w(out, term.Reset) // the fill must not reach the shell's own output
 	}
 	w(out, term.SCORestore)
 	w(out, term.CursorShow)
@@ -340,20 +364,13 @@ func (r *Renderer) clearPopup(out io.Writer) {
 
 // ---- row rendering ----
 
-type rowStyle struct{ prefix, suffix string }
-
-var (
-	activeStyle = rowStyle{"", ""}
-	descStyle   = rowStyle{"", ""}
-)
-
-func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Config) string {
+func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Config, match string) string {
 	width := listWidth(cols)
 	label := s.Name
 	if s.DisplayName != nil && *s.DisplayName != "" {
 		label = *s.DisplayName
 	}
-	text := padded(label, width)
+	text := highlightMatch(padded(label, width), match)
 	if icons {
 		// KEY: a fixed 3-cell lead (2-cell slot + space), whatever runewidth
 		// makes of the glyph, so names line up with and without an icon.
@@ -361,28 +378,82 @@ func suggestionRow(s spec.Suggestion, active bool, cols int, icons bool, cfg Con
 		if slot == "" {
 			slot = "  "
 		}
-		text = slot + " " + padded(label, width-3)
+		text = slot + " " + highlightMatch(padded(label, width-3), match)
 	}
+	bg := boxBackground(cfg)
 	if active {
-		return borderRow(activePrefix(cfg)+text+term.Reset+"\x1b[49m", width)
+		return borderRow(activePrefix(cfg)+text+term.Reset+bg, bg)
 	}
-	return borderRow(text, width)
+	return borderRow(text, bg)
 }
 
-func borderedRow(text string, style rowStyle, cols int) string {
-	width := listWidth(cols)
-	return borderRow(padded(text, width), width)
+func borderedRow(text string, cols int, bg string) string {
+	return borderRow(padded(text, listWidth(cols)), bg)
 }
 
 // listWidth leaves one column for the second border: a row is width+1
 // cells, and one that wraps would push the whole screen down.
 func listWidth(cols int) int { return min(suggestionWidth, cols-1) }
 
-// borderEdge opens and closes every bordered row.
-const borderEdge = "\x1b[0m│"
+// highlightMatch marks the start of text that matches what was typed
+// (case-insensitive), bold yellow. It ends with "normal weight, default
+// foreground" only, so the row's background (fill or selection) stays.
+func highlightMatch(text, match string) string {
+	n := len([]rune(match))
+	runes := []rune(text)
+	if n == 0 || n > len(runes) || !strings.EqualFold(string(runes[:n]), match) {
+		return text
+	}
+	on := "\x1b[1;38;5;221m"
+	if isTruecolor() {
+		on = "\x1b[1;38;2;255;216;102m"
+	}
+	return on + string(runes[:n]) + "\x1b[22;39m" + string(runes[n:])
+}
 
-func borderRow(body string, width int) string {
-	return borderEdge + body + borderEdge
+// rowEdge opens and closes every bordered row; the reset in it drops any
+// color the row set, and bg brings the popup fill back.
+func rowEdge(bg string) string { return term.Reset + bg + "│" }
+
+func borderRow(body, bg string) string {
+	return rowEdge(bg) + body + rowEdge(bg)
+}
+
+// boxBackground is the popup fill's SGR, "" when there is none.
+func boxBackground(cfg Config) string {
+	hex := strings.TrimPrefix(cfg.Background, "#")
+	if len(hex) != 6 || strings.Trim(strings.ToLower(hex), "0123456789abcdef") != "" {
+		return "" // "none", empty or not a color
+	}
+	r, g, b := hexToRGB(hex)
+	if isTruecolor() {
+		return sprintf("\x1b[48;2;%d;%d;%dm", r, g, b)
+	}
+	return sprintf("\x1b[48;5;%dm", ansi256(r, g, b))
+}
+
+// ansi256 is the nearest xterm-256 color: the grey ramp for greys, else
+// the 6x6x6 cube.
+func ansi256(r, g, b int) int {
+	if r == g && g == b {
+		switch {
+		case r < 8:
+			return 16
+		case r > 238:
+			return 231
+		}
+		return 232 + (r-8+5)/10
+	}
+	q := func(v int) int {
+		if v < 48 {
+			return 0
+		}
+		if v < 115 {
+			return 1
+		}
+		return (v - 35) / 40
+	}
+	return 16 + 36*q(r) + 6*q(g) + q(b)
 }
 
 func activePrefix(cfg Config) string {

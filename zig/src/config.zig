@@ -110,6 +110,7 @@ pub const Config = struct {
     truncate_descriptions: bool = true,
     box_border_style: []const u8 = "square",
     active_background: []const u8 = "#7D56F4",
+    popup_background: []const u8 = "#262626",
 
     bindings: Bindings = .{},
 };
@@ -200,6 +201,8 @@ fn parseInto(arena: Allocator, cfg: *Config, data: []const u8) void {
             if (val.len > 0) cfg.box_border_style = dupeLower(arena, unquote(val)) catch continue;
         } else if (std.mem.eql(u8, key, "active_suggestion_background_color")) {
             if (val.len > 0) cfg.active_background = arena.dupe(u8, unquote(val)) catch continue;
+        } else if (std.mem.eql(u8, key, "popup_background_color")) {
+            if (val.len > 0) cfg.popup_background = arena.dupe(u8, unquote(val)) catch continue;
         }
     }
 }
