@@ -8,6 +8,12 @@ $ git ch█eckout        ← grey ghost text — press → to accept
 
 ![wis in Windows Terminal: type a few letters, pick with Tab or ↓, long commands from a few keystrokes](docs/demo.gif)
 
+The full run, seekable (72 s): the one-line installer and its shell
+checklist, then wis starting by itself in PowerShell and Git Bash. The
+header shows each key's popup latency, CPU and memory.
+
+https://github.com/user-attachments/assets/fc25d101-82a7-4903-8196-46174f6d0298
+
 wiseline is a 1-1 behavioral reimplementation of
 [inshellisense](https://github.com/microsoft/inshellisense) built on the same
 Fig completion-spec corpus (~1470 command specs), without the Node/V8
@@ -189,17 +195,31 @@ wrapper process with bash running inside: steady RSS after the
 engine settles, and after opening an `aws` popup (~400 service
 suggestions): Go 10.4 → 11.7 MB, Zig 2.9 → 4.2 MB.
 
-### Side by side on Windows (2026-12-17)
+### Side by side on Windows (2026-12-18)
 
 ![Same keystrokes in four engines: wis Go and Zig on top, inshellisense-rs bottom left, Microsoft inshellisense bottom right failing to start](docs/wis-vs-inshellisense.gif)
 
+The GIF is the first 25 s; the video below is the whole run (53 s, seven
+commands) and can be paused and scrubbed:
+
+https://github.com/user-attachments/assets/9c1c134b-8af0-47a5-9d21-dbd59e318e2a
+
 Same keystrokes on the same timeline, PowerShell 7 in Windows Terminal,
-Windows 11: wis 0.1.0-alpha.12 (Go, Zig) on top, inshellisense-rs 0.1.0
+Windows 11: wis 0.1.0-alpha.14 (Go, Zig) on top, inshellisense-rs 0.1.0
 bottom left, Microsoft inshellisense 0.1.2 (latest on npm) bottom right.
 The badges mark Tab, ↓ and Enter; everything else is typed at a normal
-pace. The memory in each header is what Task Manager shows (private
-working set) for the autocomplete process alone, sampled with every frame;
-the shell inside is the same PowerShell for all four.
+pace. Each header is about the autocomplete process alone (the shell
+inside is the same PowerShell for all four):
+
+- **key** — key → popup for the last key, from replaying the same
+  keystrokes through a pseudo-console timer. Median over the run's 131
+  keys: wis Go 16.7 ms, wis Zig 17.4 ms, inshellisense-rs 31.2 ms.
+- **cpu** — Task Manager's scale (share of all 6 cores) over the last
+  second. Across the whole run wis used 0.5% (Go) and 0.3% (Zig) of one
+  core; inshellisense-rs used 55%, and still 34% of a core sitting idle at
+  the prompt.
+- **mem** — Task Manager's memory column (private working set), sampled
+  with every frame.
 
 Microsoft inshellisense 0.1.2 does not start on Windows: its Windows build is
 a Node single-executable app whose native-module loader calls `require()`,
