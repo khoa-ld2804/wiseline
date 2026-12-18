@@ -17,15 +17,21 @@
 #      (or WIS_VERSION=x.y.z / --version x.y.z) and verifies the checksum
 #   3. installs the binary as <bin-dir>/wis (default ~/.local/bin)
 #   4. adds <bin-dir> to PATH in existing bash/zsh/fish rc files when missing
-#   5. wires found shells (bash/zsh/fish/pwsh 7) to launch `wis start`, in a
-#      `# >>> wiseline >>>` block (backed up; older blocks are replaced)
+#   5. asks which shells (bash/zsh/fish/pwsh 7) should launch `wis start`
+#      (a terminal shows a checklist: Up/Down move, Enter ticks, Enter on
+#      Submit finishes; --shells / WIS_SHELLS answers up front;
+#      no terminal: the shells wired now, or on a first install every shell
+#      found) and wires them in a
+#      `# >>> wiseline >>>` block (backed up; older blocks are replaced).
+#      Shells not chosen are unwired, so re-running changes the choice.
 #   6. notices inshellisense's `is -s ...` hook: warns, or with
 #      --replace-inshellisense comments it out (backup kept)
 #
-# Flags: --impl go|zig  --version X  --bin-dir DIR  --wire  --no-wire
-#        --uninstall  --replace-inshellisense  -h
-# Env:   WIS_IMPL  WIS_VERSION  WIS_BIN_DIR  WIS_NO_WIRE=1  WIS_UNINSTALL=1
-#        WIS_REPLACE_INSHELLISENSE=1
+# Flags: --impl go|zig  --version X  --bin-dir DIR  --shells LIST  --wire
+#        --no-wire  --uninstall  --replace-inshellisense  -h
+#        (LIST: comma-separated bash,zsh,fish,pwsh, or none)
+# Env:   WIS_IMPL  WIS_VERSION  WIS_BIN_DIR  WIS_SHELLS  WIS_NO_WIRE=1
+#        WIS_UNINSTALL=1  WIS_REPLACE_INSHELLISENSE=1
 
 set -eu
 
@@ -35,6 +41,7 @@ INSTALL_URL="$RAW_BASE/install.sh"
 IMPL="${WIS_IMPL:-go}"
 VERSION="${WIS_VERSION:-}"
 BIN_DIR="${WIS_BIN_DIR:-}"
+SHELLS="${WIS_SHELLS:-}"
 WIRE=1
 { [ "${WIS_NO_WIRE:-0}" = "1" ] || [ "${WIS_NO_INIT:-0}" = "1" ]; } && WIRE=0
 UNINSTALL=0
@@ -54,11 +61,13 @@ while [ $# -gt 0 ]; do
         --version=*) VERSION="${1#*=}"; shift ;;
         --bin-dir) BIN_DIR="${2:-}"; shift 2 ;;
         --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
+        --shells) SHELLS="${2:-}"; shift 2 ;;
+        --shells=*) SHELLS="${1#*=}"; shift ;;
         --wire) WIRE=1; shift ;;
         --no-wire|--no-init) WIRE=0; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
         --replace-inshellisense) REPLACE_IS=1; shift ;;
-        -h|--help) sed -n '2,30p' "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n '2,33p' "$0" 2>/dev/null || true; exit 0 ;;
         *) die "unknown flag: $1 (try --help)" ;;
     esac
 done
@@ -87,6 +96,7 @@ case "$(uname -s)" in
             export WIS_BIN_DIR="$BIN_DIR"
         fi
         [ "$WIRE" = "0" ] && export WIS_NO_WIRE=1
+        [ -n "$SHELLS" ] && export WIS_SHELLS="$SHELLS"
         [ "$UNINSTALL" = "1" ] && export WIS_UNINSTALL=1
         [ "$REPLACE_IS" = "1" ] && export WIS_REPLACE_INSHELLISENSE=1
         say "Windows shell detected — running install.ps1"
@@ -219,6 +229,8 @@ wire_file() { # file, kind
 unwire_file() { # file
     f="$1"
     [ -f "$f" ] || return 0
+    grep -Eqx '# >>> wiseline( init)? >>>' "$f" 2>/dev/null || return 0
+    b="$(backup "$f")"
     found=0
     for pair in "$BLOCK_BEGIN|$BLOCK_END" "$LEGACY_BEGIN|$LEGACY_END"; do
         b="${pair%%|*}"; e="${pair#*|}"
@@ -228,33 +240,138 @@ unwire_file() { # file
         fi
     done
     [ "$found" = "1" ] || return 0
-    say "unwired $f"
+    say "unwired $f (backup: $b)"
     UNWIRED_ANY=1
+}
+
+# shell_choices: one "key|rc file" line per shell this machine has (or that
+# a past install wired).
+shell_choices() {
+    if command -v bash >/dev/null 2>&1 || [ -f "$HOME/.bashrc" ]; then printf '%s\n' "bash|$HOME/.bashrc"; fi
+    if command -v zsh >/dev/null 2>&1 || [ -f "$HOME/.zshrc" ]; then printf '%s\n' "zsh|$HOME/.zshrc"; fi
+    f="$HOME/.config/fish/config.fish"
+    if command -v fish >/dev/null 2>&1 || [ -f "$f" ]; then printf '%s\n' "fish|$f"; fi
+    if command -v pwsh >/dev/null 2>&1; then
+        prof="$(pwsh -NoProfile -Command 'Write-Output $PROFILE' 2>/dev/null | tr -d '\r' | head -1 || true)"
+        if [ -n "$prof" ]; then printf '%s\n' "pwsh|$prof"; fi
+    fi
+}
+
+choice_keys() { # choices — " k1 k2 "
+    printf ' %s' "$(printf '%s\n' "$1" | cut -d'|' -f1 | tr '\n' ' ')"
+}
+
+# starting_keys: the shells wired now, so re-running keeps the setup; on a
+# first install (nothing wired), every shell found.
+starting_keys() { # choices
+    wired="$(printf '%s\n' "$1" | while IFS='|' read -r k f; do
+        if [ -n "$k" ] && grep -Eqx '# >>> wiseline( init)? >>>' "$f" 2>/dev/null; then printf '%s ' "$k"; fi
+    done)"
+    if [ -n "$wired" ]; then printf ' %s' "$wired"; else choice_keys "$1"; fi
+}
+
+# draw_choices: the checklist under the title: the shells, a gap, Submit, a
+# gap, the key hint. The pointer sits on row $2 (Submit is the row after the
+# shells); rows are cut to $3 columns.
+draw_choices() { # choices, at, width, on
+    printf '%s\n' "$1" | awk -F'|' -v at="$2" -v w="$3" -v on="$4" '
+        function ptr(i) { return i == at ? "\033[36m> \033[0m" : "  " }
+        NF {
+            n++
+            mark = index(on, " " $1 " ") ? "\033[32m[x]\033[0m" : "\033[90m[ ]\033[0m"
+            label = sprintf(" %-5s   ", $1)
+            if (n == at) label = "\033[36m" label "\033[0m"
+            room = w - 4 - 2 - 3 - 9
+            where = room > 0 ? substr($2, 1, room) : ""
+            printf "    %s%s%s\033[90m%s\033[0m\033[K\n", ptr(n), mark, label, where
+        }
+        END {
+            printf "\033[K\n"
+            printf "    %s%sSubmit\033[0m\033[K\n", ptr(n + 1), (n + 1 == at ? "\033[36m" : "")
+            printf "\033[K\n"
+            printf "  \033[90mUp/Down move    Enter tick/untick    Enter on Submit to finish\033[0m\033[K\n"
+        }'
+}
+
+# pick_shells: prints the chosen keys as " k1 k2 ". --shells / WIS_SHELLS
+# answer up front; otherwise a checklist on the terminal: Up/Down move, Enter
+# (or Space) ticks the row under the pointer, Enter on Submit accepts.
+# KEY: `curl | sh` gives the script the download as stdin, so keys come from
+# /dev/tty; with no terminal, the starting choice stands.
+pick_shells() { # choices
+    if [ -n "$SHELLS" ]; then
+        printf ' %s ' "$(printf '%s' "$SHELLS" | tr ',' ' ')"
+        return 0
+    fi
+    on="$(starting_keys "$1")"
+    if ! ( : < /dev/tty && : > /dev/tty ) 2>/dev/null || ! saved="$(stty -g < /dev/tty 2>/dev/null)"; then
+        printf '%s' "$on"
+        return 0
+    fi
+    n="$(printf '%s\n' "$1" | grep -c .)"
+    rows=$((n + 1)); at=1
+    width=$(( $(stty size < /dev/tty | cut -d' ' -f2) - 1 ))
+    [ "$width" -ge 20 ] || width=79
+    esc="$(printf '\033')"
+    trap 'stty "$saved" < /dev/tty; printf "\033[?25h\n" > /dev/tty; exit 130' INT TERM
+    stty -icanon -echo min 1 time 0 < /dev/tty
+    lines=$((n + 4)) # shells, gap, Submit, gap, key hint
+    {
+        printf '\n  \033[36mwiseline\033[0m  which shells should start wis automatically?\n\n\033[?25l'
+        draw_choices "$1" "$at" "$width" "$on"
+    } > /dev/tty
+    while :; do
+        k="$(dd bs=1 count=1 2>/dev/null < /dev/tty)"
+        case "$k" in
+            "$esc")
+                case "$(dd bs=1 count=2 2>/dev/null < /dev/tty)" in
+                    "[A"|OA) at=$(( (at + rows - 2) % rows + 1 )) ;;
+                    "[B"|OB) at=$(( at % rows + 1 )) ;;
+                esac ;;
+            ""|" ")
+                # Enter reads as "" (the newline is stripped)
+                if [ "$at" -le "$n" ]; then
+                    sk="$(printf '%s\n' "$1" | sed -n "${at}p" | cut -d'|' -f1)"
+                    case "$on" in
+                        *" $sk "*) on="$(printf '%s' "$on" | sed "s/ $sk / /")" ;;
+                        *) on="$on$sk " ;;
+                    esac
+                elif [ -z "$k" ]; then
+                    break
+                fi ;;
+        esac
+        { printf '\033[%dA' "$lines"; draw_choices "$1" "$at" "$width" "$on"; } > /dev/tty
+    done
+    stty "$saved" < /dev/tty
+    printf '\033[?25h\n' > /dev/tty
+    trap - INT TERM
+    printf '%s' "$on"
 }
 
 native_wire() { # action: wire | unwire
     action="$1"
     UNWIRED_ANY=0
-    # bash
-    if command -v bash >/dev/null 2>&1 || [ -f "$HOME/.bashrc" ]; then
-        if [ "$action" = "wire" ]; then wire_file "$HOME/.bashrc" bash; else unwire_file "$HOME/.bashrc"; fi
+    choices="$(shell_choices)"
+    keys="$(choice_keys "$choices")"
+    CHOSEN=" "
+    if [ "$action" = "wire" ]; then
+        CHOSEN="$(pick_shells "$choices")"
+        for k in $CHOSEN; do
+            case "$keys" in
+                *" $k "*) ;;
+                *) [ "$k" = "none" ] || warn "no '$k' shell here (choices:$keys)" ;;
+            esac
+        done
     fi
-    # zsh
-    if command -v zsh >/dev/null 2>&1 || [ -f "$HOME/.zshrc" ]; then
-        if [ "$action" = "wire" ]; then wire_file "$HOME/.zshrc" zsh; else unwire_file "$HOME/.zshrc"; fi
-    fi
-    # fish
-    f="$HOME/.config/fish/config.fish"
-    if command -v fish >/dev/null 2>&1 || [ -f "$f" ]; then
-        if [ "$action" = "wire" ]; then wire_file "$f" fish; else unwire_file "$f"; fi
-    fi
-    # pwsh 7
-    if command -v pwsh >/dev/null 2>&1; then
-        prof="$(pwsh -NoProfile -Command 'Write-Output $PROFILE' 2>/dev/null | tr -d '\r' | head -1 || true)"
-        if [ -n "$prof" ]; then
-            if [ "$action" = "wire" ]; then wire_file "$prof" pwsh; else unwire_file "$prof"; fi
-        fi
-    fi
+    printf '%s\n' "$choices" > "${TMPDIR:-/tmp}/wis-choices.$$"
+    while IFS='|' read -r k f; do
+        [ -n "$k" ] || continue
+        case "$CHOSEN" in
+            *" $k "*) wire_file "$f" "$k" ;;
+            *) unwire_file "$f" ;;
+        esac
+    done < "${TMPDIR:-/tmp}/wis-choices.$$"
+    rm -f "${TMPDIR:-/tmp}/wis-choices.$$"
 }
 
 # inshellisense's own hook (is -s bash / is -s zsh) wraps the shell too;
@@ -367,8 +484,17 @@ if [ "$WIRE" = "1" ]; then
     native_wire wire
     disable_inshellisense_block "$HOME/.bashrc"
     disable_inshellisense_block "$HOME/.zshrc"
-    say "done. Open a new terminal — wis is wired to launch automatically (WIS_OFF=1 skips it)."
-    say "To unwire: curl -fsSL $INSTALL_URL | sh -s -- --uninstall"
+    wired=""
+    for k in $CHOSEN; do
+        case "$keys" in *" $k "*) wired="$wired $k" ;; esac
+    done
+    if [ -n "$wired" ]; then
+        say "done. wis starts automatically in:$wired. Open a new terminal (WIS_OFF=1 skips it)."
+    else
+        say "done. No shell starts wis automatically; run 'wis start --shell <shell>' to try it."
+    fi
+    say "To change the shells, run the installer again (or --shells bash,zsh,...)."
+    say "To unwire all: curl -fsSL $INSTALL_URL | sh -s -- --uninstall"
 else
     say "shells not wired. To wire: curl -fsSL $INSTALL_URL | sh -s -- --wire"
     say "done. Run 'wis start --shell <shell>' to try it — type 'git ch' for the 'eckout' ghost."

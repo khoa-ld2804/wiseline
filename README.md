@@ -47,33 +47,56 @@ builds): [releases](https://github.com/khoa-ld2804/wiseline/releases).
 ## Install
 
 **Linux / macOS — one command.** Downloads the right binary from the latest
-release, verifies its checksum, installs it to `~/.local/bin/wis`, and wires
-every shell installed on the machine (bash / zsh / fish / pwsh 7) so new
-terminals wrap themselves automatically:
+release, verifies its checksum, installs it to `~/.local/bin/wis`, then asks
+which shells (bash / zsh / fish / pwsh 7) should start wis automatically, in
+the same keyboard checklist as on Windows:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh                # Go (stable)
 curl -fsSL https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.sh | sh -s -- --impl zig  # Zig
 ```
 
-Flags: `--impl go|zig`, `--version X`, `--bin-dir DIR`, `--no-wire` (install
+Flags: `--impl go|zig`, `--version X`, `--bin-dir DIR`, `--shells bash,zsh,...`
+(answers the question up front; `none` wires nothing), `--no-wire` (install
 only, no rc edits), `--uninstall` (remove the wiring), `--replace-inshellisense`
 (comments out inshellisense's `is -s ...` hook with a backup — only one
-wrapper can own a shell). Env: `WIS_IMPL`, `WIS_VERSION`, `WIS_BIN_DIR`.
-In Git Bash the same command hands off to the PowerShell installer.
+wrapper can own a shell). Env: `WIS_IMPL`, `WIS_VERSION`, `WIS_BIN_DIR`,
+`WIS_SHELLS`. In Git Bash the same command hands off to the PowerShell
+installer.
 
 **Windows (PowerShell).** Installs `wis.exe` to `%LOCALAPPDATA%\Programs\wis`,
-adds it to your user PATH, wires PowerShell 7 / Windows PowerShell 5.1
-profiles, Git Bash if present, and the Windows Terminal Command Prompt profile:
+adds it to your user PATH, then asks which shells should start wis:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
 powershell -ExecutionPolicy Bypass -c "$env:WIS_IMPL='zig'; irm https://raw.githubusercontent.com/khoa-ld2804/wiseline/main/scripts/install.ps1 | iex"
 ```
 
-Flags: `-Impl go|zig`, `-Version X`, `-BinDir DIR`, `-NoWire`, `-Uninstall`,
-`-ReplaceInshellisense`. Re-running the installer switches builds in place
-and replaces older hooks (including ones `wis init` wrote).
+```
+  wiseline  which shells should start wis automatically?
+
+    > [x] PowerShell 7                         C:\Users\you\Documents\PowerShell\...
+      [x] Windows PowerShell 5.1               C:\Users\you\Documents\WindowsPowerShell\...
+      [x] Git Bash                             C:\Users\you\.bashrc
+      [x] Command Prompt in Windows Terminal   ...\WindowsTerminal...\settings.json
+      [ ] every Command Prompt                 Win+R and Start menu too, via cmd AutoRun; scripts skipped
+
+      Submit
+
+  Up/Down move    Enter tick/untick    Enter on Submit to finish
+```
+
+"every Command Prompt" also covers `cmd` opened from Win+R or the Start menu. It uses
+cmd's per-user AutoRun setting through a small guard script that starts wis
+only for a plain interactive prompt: any `cmd /c` or `cmd /k` (batch files,
+installers, build tools) is left alone. It is off unless you tick it.
+
+Flags: `-Impl go|zig`, `-Version X`, `-BinDir DIR`, `-Shells LIST` (answers
+the question up front: `pwsh,powershell,bash,zsh,fish,cmd,cmd-autorun`, or
+`none`), `-NoWire`, `-Uninstall`, `-ReplaceInshellisense`. Re-running the
+installer switches builds in place, starts the question from what is wired
+now, and unwires shells you untick (older hooks, including ones `wis init`
+wrote, are replaced).
 
 **Manual / from source:**
 
