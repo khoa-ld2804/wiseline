@@ -335,7 +335,8 @@ func initSnippet(shell history.Shell) string {
 		// PowerShell has no exec(): run the wrapper, then exit when it
 		// finished cleanly. A nonzero exit (missing/broken wis) falls
 		// through to `return` — you land in a plain shell instead of a
-		// closed window.
+		// closed window. KEY: `exit` in a profile ends only the profile
+		// script; [Environment]::Exit ends PowerShell itself.
 		// KEY: UserInteractive is also true for `pwsh -Command ...` run
 		// from a console, so the profile would swallow every scripted
 		// PowerShell call. Only a bare console (no arguments beyond
@@ -350,7 +351,7 @@ func initSnippet(shell history.Shell) string {
 			"    (Get-Command wis -ErrorAction SilentlyContinue)) {\n" +
 			"    & wis start --shell pwsh\n" +
 			"    if ($LASTEXITCODE -ne 0) { return }\n" +
-			"    exit\n" +
+			"    [Environment]::Exit(0)\n" +
 			"}\n# <<< wiseline init <<<\n"
 	default:
 		return ""

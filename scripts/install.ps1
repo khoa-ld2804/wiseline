@@ -115,7 +115,9 @@ if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsInputRedirected -and -no
     -not $env:WIS_WRAPPED -and -not $env:WIS_OFF -and (Get-Command wis -ErrorAction SilentlyContinue)) {
     $env:WIS_WRAPPED = '1'
     & wis start --shell pwsh
-    if ($LASTEXITCODE -eq 0) { exit $LASTEXITCODE }
+    # `exit` here would only end this profile script; Environment.Exit ends
+    # PowerShell, so one `exit` in wis closes the window.
+    if ($LASTEXITCODE -eq 0) { [Environment]::Exit(0) }
 }
 # <<< wiseline <<<
 '@
